@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Türriegel: Schieber mit Knauf, zwei Führungen, rechts das Schließblech. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Schieber -->
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M34,54 H72 A4,4 0 0 1 72,62 H34 A4,4 0 0 1 34,54 Z" />
+
+    <!-- Knauf mit Steg -->
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M44,44 H48 V56 H44 Z" />
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M46,39 A5,5 0 1 1 46,49 A5,5 0 1 1 46,39 Z" />
+
+    <!-- Führungen -->
+    <path
+        android:fillColor="@color/accent_light"
+        android:pathData="M36,51 H40 V65 H36 Z" />
+    <path
+        android:fillColor="@color/accent_light"
+        android:pathData="M56,51 H60 V65 H56 Z" />
+
+    <!-- Schließblech, nach links offen -->
+    <path
+        android:fillColor="@color/accent_light"
+        android:pathData="M68,48 H80 V68 H68 V65 H77 V51 H68 Z" />
+</vector>

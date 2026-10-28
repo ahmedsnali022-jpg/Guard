@@ -1,0 +1,150 @@
+package app.gedachtgemacht.riegel
+
+/**
+ * Minimaler IPv4/UDP/DNS-Parser. Der Filter sieht nur Pakete an seine eigene
+ * DNS-Adresse, also reicht IPv4 mit UDP Port 53.
+ */
+object DnsPacket {
+
+    class Query(
+        val srcIp: ByteArray,
+        val dstIp: ByteArray,
+        val srcPort: Int,
+        val dstPort: Int,
+        val dns: ByteArray,
+        val name: String,
+    )
+
+    /** Liest eine DNS-Anfrage aus einem IP-Paket, oder null wenn es keine ist. */
+    fun parseQuery(p: ByteArray, length: Int): Query? {
+        if (length < 28 || length > p.size) return null
+        if (((p[0].toInt() shr 4) and 0x0F) != 4) return null
+        val ihl = (p[0].toInt() and 0x0F) * 4
+        if (ihl < 20 || length < ihl + 8) return null
+        if ((p[9].toInt() and 0xFF) != 17) return null          // nur UDP
+        if ((u16(p, 6) and 0x3FFF) != 0) return null            // keine Fragmente
+        val total = minOf(u16(p, 2), length)
+
+        val srcPort = u16(p, ihl)
+        val dstPort = u16(p, ihl + 2)
+        if (dstPort != 53) return null
+        val udpLen = u16(p, ihl + 4)
+        if (udpLen < 8 + 12) return null
+
+        val start = ihl + 8
+        val end = minOf(total, ihl + udpLen)
+        if (end - start < 12) return null
+        val dns = p.copyOfRange(start, end)
+        val name = questionName(dns) ?: return null
+        return Query(p.copyOfRange(12, 16), p.copyOfRange(16, 20), srcPort, dstPort, dns, name)
+    }
+
+    /** Name der ersten Frage in Kleinbuchstaben, oder null wenn es keine gültige Anfrage ist. */
+    fun questionName(dns: ByteArray): String? {
+        if (dns.size < 12) return null
+        if ((dns[2].toInt() and 0x80) != 0) return null   // ist schon eine Antwort
+        if (u16(dns, 4) < 1) return null                  // keine Frage enthalten
+        val sb = StringBuilder()
+        var i = 12
+        while (true) {
+            if (i >= dns.size) return null
+            val len = dns[i].toInt() and 0xFF
+            if (len == 0) break
+            if ((len and 0xC0) != 0 || i + 1 + len > dns.size) return null
+            if (sb.isNotEmpty()) sb.append('.')
+            for (k in 1..len) sb.append((dns[i + k].toInt() and 0xFF).toChar())
+            i += 1 + len
+            if (sb.length > 255) return null
+        }
+        return sb.toString().lowercase()
+    }
+
+    /** Antwort "Domain existiert nicht". */
+    fun nxdomain(query: ByteArray): ByteArray? = header(query, rcode = 3, truncated = false)
+
+    /** Leere Antwort mit TC-Bit, falls die echte Antwort zu groß ist. */
+    fun truncated(query: ByteArray): ByteArray? = header(query, rcode = 0, truncated = true)
+
+    private fun header(query: ByteArray, rcode: Int, truncated: Boolean): ByteArray? {
+        val end = questionEnd(query) ?: return null
+        val r = query.copyOf(end)
+        var flags = (query[2].toInt() and 0x79) or 0x80          // QR setzen, Opcode und RD behalten
+        if (truncated) flags = flags or 0x02
+        r[2] = flags.toByte()
+        r[3] = (0x80 or (rcode and 0x0F)).toByte()              // RA setzen, Fehlercode
+        r[4] = 0
+        r[5] = 1                                                // genau eine Frage
+        for (k in 6..11) r[k] = 0                               // keine Antworten, keine Zusätze
+        return r
+    }
+
+    /** Index direkt hinter der ersten Frage (Name, Typ, Klasse). */
+    private fun questionEnd(dns: ByteArray): Int? {
+        if (dns.size < 12) return null
+        var i = 12
+        while (true) {
+            if (i >= dns.size) return null
+            val len = dns[i].toInt() and 0xFF
+            if (len == 0) {
+                i += 1
+                break
+            }
+            if ((len and 0xC0) != 0) return null
+            i += 1 + len
+        }
+        return if (i + 4 <= dns.size) i + 4 else null
+    }
+
+    /** Baut das IPv4/UDP-Paket, mit dem die Antwort zurück ins System geht. */
+    fun wrap(q: Query, payload: ByteArray): ByteArray {
+        val udpLen = 8 + payload.size
+        val total = 20 + udpLen
+        val p = ByteArray(total)
+        p[0] = 0x45                                  // IPv4, 20 Byte Header
+        put16(p, 2, total)
+        put16(p, 6, 0x4000)                          // Don't Fragment
+        p[8] = 64                                    // TTL
+        p[9] = 17                                    // UDP
+        System.arraycopy(q.dstIp, 0, p, 12, 4)       // Absender: unsere DNS-Adresse
+        System.arraycopy(q.srcIp, 0, p, 16, 4)       // Empfänger: wer gefragt hat
+        put16(p, 10, ipChecksum(p))
+
+        put16(p, 20, q.dstPort)
+        put16(p, 22, q.srcPort)
+        put16(p, 24, udpLen)
+        System.arraycopy(payload, 0, p, 28, payload.size)
+        put16(p, 26, udpChecksum(p, udpLen))
+        return p
+    }
+
+    private fun ipChecksum(p: ByteArray): Int {
+        var sum = 0
+        for (i in 0 until 20 step 2) if (i != 10) sum += u16(p, i)
+        while ((sum ushr 16) != 0) sum = (sum and 0xFFFF) + (sum ushr 16)
+        return sum.inv() and 0xFFFF
+    }
+
+    private fun udpChecksum(p: ByteArray, udpLen: Int): Int {
+        var sum = 0L
+        sum += u16(p, 12) + u16(p, 14) + u16(p, 16) + u16(p, 18)   // Pseudo-Header: Adressen
+        sum += 17 + udpLen                                       // Protokoll und Länge
+        val end = 20 + udpLen
+        var i = 20
+        while (i + 1 < end) {
+            sum += u16(p, i)
+            i += 2
+        }
+        if (i < end) sum += (p[i].toInt() and 0xFF) shl 8
+        while ((sum ushr 16) != 0L) sum = (sum and 0xFFFF) + (sum ushr 16)
+        val c = (sum.inv() and 0xFFFF).toInt()
+        return if (c == 0) 0xFFFF else c
+    }
+
+    private fun u16(b: ByteArray, i: Int): Int =
+        ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
+
+    private fun put16(b: ByteArray, i: Int, v: Int) {
+        b[i] = (v ushr 8).toByte()
+        b[i + 1] = v.toByte()
+    }
+}
