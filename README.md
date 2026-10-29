@@ -1,60 +1,54 @@
 # riegel.
 
-Ein App- und Website-Riegel für Android. Open Source, läuft komplett auf dem
-Gerät, schickt nichts an fremde Server.
+**Block apps and websites on Android so they stay blocked.**
 
-Zwei Dinge auf einmal:
+riegel. is an open-source app blocker and website blocker for Android. It runs entirely on the device and sends nothing to third-party servers. As Device Owner it removes blocked apps, filters blocked domains through a local DNS filter, and closes the usual ways around it.
 
-- **Apps sperren**: Eine gesperrte App wird deinstalliert. Wird sie neu
-  installiert, fliegt sie sofort wieder runter. Vorinstallierte System-Apps
-  (z.B. der Hersteller-Browser) werden stattdessen versteckt.
-- **Websites sperren**: Ein lokaler DNS-Filter lässt gesperrte Domains ins
-  Leere laufen. Samt allen Subdomains.
+![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue) ![Android 10+](https://img.shields.io/badge/Android-10%2B-3ddc84) ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7f52ff) ![No tracking](https://img.shields.io/badge/tracking-none-2ea44f)
 
-Damit das nicht umgangen werden kann, macht sich riegel. zum **Device Owner**.
-Dann sind im gesperrten Zustand auch der abgesicherte Modus, das Zurücksetzen
-auf Werkseinstellungen und die eigene Deinstallation blockiert.
+The app interface is in German.
 
-> Marke: gedacht.gemacht. · Lizenz: AGPL-3.0 · Paket: `app.gedachtgemacht.riegel`
+Two things at once:
+
+- **Block apps**: a blocked app gets uninstalled. If it is installed again, it is removed right away. Preinstalled system apps (for example the manufacturer's browser) are hidden instead.
+- **Block websites**: a local DNS filter sends blocked domains nowhere, including all subdomains.
+
+So that this cannot be bypassed, riegel. makes itself **Device Owner**. In the locked state, safe mode, factory reset and uninstalling riegel. itself are blocked as well.
+
+> Brand: gedacht.gemacht. · License: AGPL-3.0 · Package: `app.gedachtgemacht.riegel`
 >
 > Copyright (C) 2026 gedacht.gemacht.
 
 ---
 
-## Was du brauchst
+## What you need
 
-- Android Studio (aktuell), zum Bauen der APK.
-- Ein Android-Gerät mit **Android 10 (API 29)** oder neuer.
-- Ein USB-Kabel und einmal `adb` (steckt in den Android SDK Platform-Tools).
+- Android Studio (current version), to build the APK.
+- An Android device with **Android 10 (API 29)** or newer.
+- A USB cable and `adb` once (it is part of the Android SDK Platform-Tools).
 
-Der Device-Owner-Modus geht **nur auf einem Gerät ohne eingerichtetes
-Google-Konto**. Am einfachsten direkt nach dem Zurücksetzen, bevor ein Konto
-hinzugefügt wird. Hast du schon ein Konto drauf: Konto entfernen
-(Einstellungen > Konten), Device Owner setzen, Konto danach wieder hinzufügen.
+Device Owner mode **only works on a device without a Google account set up**. The easiest way is right after a factory reset, before you add an account. If there is already an account on it: remove the account (Settings > Accounts), set Device Owner, then add the account again.
 
 ---
 
-## 1. Bauen
+## 1. Build
 
 ```bash
 # im Projektordner
 ./gradlew assembleRelease     # oder assembleDebug zum Testen
 ```
 
-Oder in Android Studio: Ordner öffnen, Gradle synchronisieren lassen, dann
-`Build > Build App Bundle(s) / APK(s) > Build APK(s)`.
+Or in Android Studio: open the folder, let Gradle sync, then `Build > Build App Bundle(s) / APK(s) > Build APK(s)`.
 
-Die fertige APK liegt unter
+The finished APK is at
 `app/build/outputs/apk/release/app-release-unsigned.apk`
-(bzw. `.../debug/app-debug.apk`).
+(or `.../debug/app-debug.apk`).
 
-Eine Debug-APK kannst du direkt installieren. Eine Release-APK musst du
-signieren (Android Studio: `Build > Generate Signed App Bundle / APK`), sonst
-lässt sie sich nicht installieren.
+You can install a debug APK directly. A release APK has to be signed (Android Studio: `Build > Generate Signed App Bundle / APK`), otherwise it will not install.
 
-## 2. + 3. Installieren und Device Owner setzen (Skript)
+## 2. + 3. Install and set Device Owner (script)
 
-Mit USB-Debugging an und genau einem angesteckten Gerät:
+With USB debugging on and exactly one device connected:
 
 ```bash
 tools/setup.sh              # nimmt app/build/outputs/apk/debug/app-debug.apk
@@ -62,73 +56,50 @@ tools/setup.sh pfad/zur.apk # oder eine andere APK
 tools/setup.sh --check      # prüft nur, ob das Gerät bereit ist
 ```
 
-Das Skript prüft Android-Version und Konten, installiert die APK, setzt riegel.
-zum Device Owner, prüft das Ergebnis und startet die App. Bei Fehlern sagt es,
-was zu tun ist. Es findet `adb` im PATH oder unter `ANDROID_HOME`.
+The script checks the Android version and accounts, installs the APK, makes riegel. Device Owner, checks the result and starts the app. If something fails, it tells you what to do. It finds `adb` in your PATH or under `ANDROID_HOME`.
 
-Von Hand geht es so:
+By hand it works like this:
 
 ```bash
 adb install app-debug.apk
 adb shell dpm set-device-owner app.gedachtgemacht.riegel/.RiegelAdmin
 ```
 
-Erfolg sieht so aus:
+Success looks like this:
 
 ```
 Success: Device owner set to package app.gedachtgemacht.riegel
 ```
 
-Häufige Fehlermeldungen:
+Common error messages:
 
-| Meldung | Grund |
+| Message | Reason |
 |---|---|
-| `not allowed to set the device owner because there are already some accounts` | Es ist noch ein Konto auf dem Gerät. Konto entfernen, nochmal probieren. |
-| `device owner cannot be set because device is already provisioned` | Das Gerät wurde schon vollständig eingerichtet und hat Nutzerdaten. Nur ein Zurücksetzen hilft. |
-| `Unknown admin` | Tippfehler im Paket/Receiver-Namen, oder die App ist nicht installiert. |
+| `not allowed to set the device owner because there are already some accounts` | There is still an account on the device. Remove it and try again. |
+| `device owner cannot be set because device is already provisioned` | The device has already been fully set up and has user data. Only a factory reset helps. |
+| `Unknown admin` | Typo in the package or receiver name, or the app is not installed. |
 
-## 4. Einrichten
+## 4. Set up
 
-App öffnen. Beim ersten Start legst du eine **PIN** fest. Die brauchst du
-danach jedes Mal und vor allem für den Notausgang. Gut merken. Sobald du die
-App verlässt, sperrt sie sich wieder und fragt die PIN neu ab.
+Open the app. On first start you set a **PIN**. You need it every time after that, and above all for the emergency exit. Remember it well. As soon as you leave the app, it locks again and asks for the PIN.
 
-- Reiter **Apps**: "Schnell sperren" für fertige Pakete (TikTok, Instagram,
-  YouTube, Snapchat …) oder "+ App" für einzelne.
-- Reiter **Websites**: "+ Website", Adresse eintippen. Subdomains sind immer
-  mit drin.
-- Reiter **Status**: Schalter **Riegel zu** legt den Riegel um. Erst dann sind
-  Deinstallation, abgesicherter Modus und Werksreset gesperrt.
+- Tab **Apps**: **Schnell sperren** ("quick block") for ready-made bundles (TikTok, Instagram, YouTube, Snapchat ...) or **+ App** for single apps.
+- Tab **Websites**: **+ Website**, type the address. Subdomains are always included.
+- Tab **Status**: the switch **Riegel zu** ("lock on") engages the lock. Only then are uninstalling, safe mode and factory reset blocked.
 
-Der Schalter **Stores sperren** legt Play Store, Galaxy Store, F-Droid und
-Aurora still und verbietet das Installieren grundsätzlich. Einzelne Apps im Play
-Store zu verbieten geht ohne Managed Google Play nicht, deshalb gilt der Schalter
-für alle Stores zusammen. Solange er an ist, laufen auch keine App-Updates, auch
-nicht für riegel. selbst: Vor einem Update den Schalter ausmachen.
+The switch **Stores sperren** ("block stores") disables Play Store, Galaxy Store, F-Droid and Aurora and forbids installing apps altogether. Blocking single apps in the Play Store is not possible without Managed Google Play, so the switch applies to all stores together. While it is on, no app updates run either, not even for riegel. itself: turn the switch off before an update.
 
-Der Schalter **Ohne Filter kein Netz** (Lockdown) ist optional: Fällt der
-Website-Filter mal aus, gibt es dann gar kein Internet statt ungefiltertem.
-Sicherer, aber unbequemer. Standardmäßig aus.
+The switch **Ohne Filter kein Netz** ("no filter, no internet", lockdown) is optional: if the website filter ever fails, you get no internet at all instead of unfiltered internet. Safer, but less convenient. Off by default.
 
 ---
 
-## Notausgang (wichtig)
+## Emergency exit (important)
 
-Es gibt genau einen sauberen Weg zurück: im Reiter **Status** der Knopf
-**"Riegel ganz aufheben"**. Der hebt alle Sperren auf, blendet versteckte Apps
-wieder ein und gibt die Geräteverwaltung ab. Danach lässt sich riegel. normal
-deinstallieren. Der Knopf sitzt hinter der PIN.
+There is exactly one clean way back: in the **Status** tab, the button **Riegel ganz aufheben** ("remove the lock completely"). It lifts all blocks, shows hidden apps again and gives up device administration. After that riegel. can be uninstalled normally. The button sits behind the PIN.
 
-**Wenn die PIN weg ist, während der Riegel zu ist:** Dann ist bewusst keine
-Hintertür da. `adb` hilft nicht, weil der gesperrte Zustand die
-USB-Entwickleroptionen abschaltet. Der einzige Ausweg ist dann ein
-**Zurücksetzen auf Werkseinstellungen über den Recovery-Modus** (Gerät aus,
-mit der Tastenkombination deines Modells in Recovery booten, "wipe
-data/factory reset"). Das löscht das ganze Gerät.
+**If you lose the PIN while the lock is on:** there is deliberately no back door. `adb` does not help, because the locked state turns off the USB developer options. The only way out is then a **factory reset through recovery mode** (turn the device off, boot into recovery with your model's key combination, "wipe data/factory reset"). This erases the whole device.
 
-Deshalb: **Riegel erst zumachen, wenn App und Websites fertig eingerichtet
-sind, und die PIN sicher notieren.** Zum Ausprobieren den Schalter "Riegel zu"
-aus lassen, dann kommst du jederzeit per adb wieder raus:
+So: **only turn the lock on once the apps and websites are fully set up, and write the PIN down somewhere safe.** For trying it out, leave the "Riegel zu" switch off, then you can always get out via adb:
 
 ```bash
 # nur solange der Riegel NICHT zu ist:
@@ -137,40 +108,26 @@ adb shell dpm remove-active-admin app.gedachtgemacht.riegel/.RiegelAdmin
 
 ---
 
-## Wie es funktioniert
+## How it works
 
-- **App-Wächter** (`AppGuard`, `RiegelApp`): lauscht auf neu installierte
-  Pakete und entfernt gesperrte sofort (als Device Owner geht das still, ohne
-  Nachfrage). System-Apps werden versteckt statt deinstalliert.
-- **DNS-Filter** (`DnsVpnService`): ein lokaler VPN-Tunnel, durch den **nur**
-  die eigene DNS-Adresse geleitet wird. Erlaubte Anfragen gehen an die
-  DNS-Server deines echten Netzes (WLAN/Mobilfunk), ersatzweise an Quad9.
-  Gesperrte Domains werden mit "gibt es nicht" (NXDOMAIN) beantwortet. Der
-  restliche Datenverkehr läuft ganz normal und unangetastet.
-- **Richtlinien** (`Policy`): setzt als Device Owner den Filter als Always-on,
-  pinnt das private DNS auf Standard (sonst liefe DNS am Filter vorbei) und
-  verteilt im Browser (Chrome, Edge) eine `URLBlocklist` plus Abschalten von
-  DNS-over-HTTPS.
+- **App guard** (`AppGuard`, `RiegelApp`): listens for newly installed packages and removes blocked ones immediately (as Device Owner this happens silently, without a prompt). System apps are hidden instead of uninstalled.
+- **DNS filter** (`DnsVpnService`): a local VPN tunnel that routes **only** its own DNS address. Allowed queries go to the DNS servers of your real network (Wi-Fi or mobile), with Quad9 as fallback. Blocked domains get a "does not exist" answer (NXDOMAIN). All other traffic runs normally and untouched.
+- **Policies** (`Policy`): as Device Owner it sets the filter as always-on VPN, pins Private DNS to default (otherwise DNS would bypass the filter), and pushes a `URLBlocklist` to the browser (Chrome, Edge) and turns off DNS-over-HTTPS there.
 
-## Grenzen (ehrlich)
+## Limits (honestly)
 
-- **Ohne Device Owner** ist riegel. nur ein normaler Filter: abschaltbar,
-  deinstallierbar. Die harte Sperre kommt allein aus dem Device-Owner-Modus.
-- Ein **anderer Browser mit eigenem DNS-over-HTTPS oder VPN/Tor** kann den
-  DNS-Filter umgehen. Deshalb: solche Browser als App mitsperren (im Paket
-  "Umgehungs-Browser" vorbereitet). Bekannte DoH-Anbieter sind zusätzlich fest
-  blockiert.
-- Der DNS-Filter sperrt **ganze Domains**, nicht einzelne Pfade. "Nur
-  youtube.com/shorts, Rest erlaubt" geht über DNS nicht. In Chrome deckt die
-  per Richtlinie verteilte `URLBlocklist` auch Pfade ab.
-- Inhalte über reine IP-Adresse ohne DNS-Abfrage sieht der Filter nicht (in der
-  Praxis bei normalen Websites irrelevant).
-- Ein zweites aktives VPN gleichzeitig geht nicht. Läuft der riegel.-Filter,
-  ist kein anderes VPN gleichzeitig möglich.
+- **Without Device Owner**, riegel. is just a normal filter: it can be switched off and uninstalled. The hard lock comes from Device Owner mode alone.
+- **Another browser with its own DNS-over-HTTPS, or a VPN/Tor**, can bypass the DNS filter. So block such browsers as apps too (prepared in the bundle **Umgehungs-Browser**, "bypass browsers"). Known DoH providers are also blocked permanently.
+- The DNS filter blocks **whole domains**, not single paths. "Only youtube.com/shorts, allow the rest" is not possible over DNS. In Chrome, the `URLBlocklist` pushed by policy also covers paths.
+- Content reached by plain IP address without a DNS lookup is not seen by the filter (irrelevant in practice for normal websites).
+- A second active VPN at the same time is not possible. While the riegel. filter runs, no other VPN can run.
 
-## Markenschriften
+## Brand fonts
 
-Das UI nutzt vorerst System-Schriften. Für den echten gedacht.gemacht.-Look
-die TTF-Dateien von JetBrains Mono und DM Sans nach
-`app/src/main/res/font/` legen und in `ui/Theme.kt` bei `Mono` und `Sans`
-über `FontFamily(Font(R.font.…))` eintragen.
+For now the UI uses system fonts. For the real gedacht.gemacht. look, put the TTF files of JetBrains Mono and DM Sans into `app/src/main/res/font/` and register them in `ui/Theme.kt` for `Mono` and `Sans` via `FontFamily(Font(R.font.…))`.
+
+**Deutsch:** riegel. ist ein Open-Source App-Blocker und Website-Blocker für Android, der Apps und Websites per Device Owner und lokalem DNS-Filter sperrt, ohne Tracking, alles bleibt auf dem Gerät.
+
+---
+
+**gedacht.gemacht.** Small, honest software. Everything stays on your device. · [More projects](https://github.com/gedachtgemacht)
