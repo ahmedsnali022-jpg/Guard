@@ -21,7 +21,59 @@ class WatchService : Service() {
     companion object {
         private const val CHANNEL = "guard.watch"
         private const val ID = 41
-        const val TICK_MS = 45_000L
+        /** How long to sleep before the next check. Near zero work when nothing is due. */
+        private const val IDLE_MS = 15 * 60_000L
+        private const val RUNNING_APP_MS = 20_000L
+
+        fun nextWait(ctx: Context): Long {
+            val rules = AppRules.all(ctx)
+            val budgeted = rules.filterValues { it.mode == BlockMode.BUDGET }.keys
+            if (budgeted.isNotEmpty() && budgetedInForeground(ctx, budgeted)) {
+                // A limited app is on screen: count closely so the budget lands on time.
+                return RUNNING_APP_MS
+            }
+            val scheduled = rules.filterValues { it.mode == BlockMode.SCHEDULE }.values
+            val untilBoundary = nextBoundaryMs(scheduled)
+            return if (untilBoundary != null) {
+                // Wake at the window edge, then re-check shortly after in case the
+                // alarm landed a little early.
+                untilBoundary.coerceIn(5_000L, IDLE_MS) + 2_000L
+            } else {
+                IDLE_MS
+            }
+        }
+
+        private fun budgetedInForeground(ctx: Context, packages: Set<String>): Boolean {
+            val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return false
+            val end = System.currentTimeMillis()
+            val events = runCatching { usm.queryEvents(end - 90_000L, end) }.getOrNull() ?: return false
+            val event = android.app.usage.UsageEvents.Event()
+            var last: String? = null
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                if (event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) {
+                    last = event.packageName
+                }
+            }
+            return last != null && packages.contains(last)
+        }
+
+        /** Milliseconds until the next window edge for any schedule, or null. */
+        private fun nextBoundaryMs(rules: Collection<com.ahmed.guard.AppRule>): Long? {
+            if (rules.isEmpty()) return null
+            val cal = java.util.Calendar.getInstance()
+            val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            var best: Long? = null
+            for (rule in rules) {
+                for (edge in intArrayOf(rule.start, rule.end)) {
+                    var delta = edge - nowMin
+                    if (delta <= 0) delta += 24 * 60
+                    val ms = delta * 60_000L
+                    if (best == null || ms < best) best = ms
+                }
+            }
+            return best
+        }
 
         @Volatile
         var running = false
@@ -97,8 +149,9 @@ class WatchService : Service() {
         val t = Thread {
             while (running) {
                 runCatching { BlockEngine.reconcile(this) }
+                val wait = nextWait(this)
                 try {
-                    Thread.sleep(TICK_MS)
+                    Thread.sleep(wait)
                 } catch (e: InterruptedException) {
                     return@Thread
                 }
