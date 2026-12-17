@@ -135,7 +135,13 @@ object Policy {
         restrict(dpm, admin, UserManager.DISALLOW_APPS_CONTROL, Store.bool(ctx, Store.BLOCK_APPS_CONTROL))
 
         // 4. Store installs blocked while the store itself stays visible.
-        restrict(dpm, admin, UserManager.DISALLOW_INSTALL_APPS, Store.bool(ctx, Store.BLOCK_STORE))
+        restrict(
+            dpm,
+            admin,
+            UserManager.DISALLOW_INSTALL_APPS,
+            Store.bool(ctx, Store.BLOCK_STORE) && !Store.installWindowOpen(ctx),
+        )
+        if (Store.installWindowOpen(ctx)) InstallWindow.schedule(ctx, Store.installWindowUntil(ctx))
 
         // 4b. Optional: hide the store apps entirely.
         runCatching {
@@ -219,7 +225,7 @@ object Policy {
     // ---------- read-back ----------
 
     /** What the screen may claim about one switch. */
-    enum class Enforced { YES, NO, NEEDS_OWNER, NOT_GUARDS }
+    enum class Enforced { YES, NO, NEEDS_OWNER, NOT_GUARDS, PAUSED }
 
     /**
      * Reads the live state of one policy from the system and compares it with
@@ -240,6 +246,7 @@ object Policy {
         return when {
             wanted && live -> Enforced.YES
             !wanted && live -> Enforced.NOT_GUARDS
+            wanted && !live && key == Store.BLOCK_STORE && Store.installWindowOpen(ctx) -> Enforced.PAUSED
             else -> Enforced.NO
         }
     }

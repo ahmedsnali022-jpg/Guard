@@ -156,4 +156,10 @@
     <string name="reapply_sub_problems">%1$d calls failed, see Status</string>
     <string name="reapply_hint">Reads every policy from the system and writes Guard\'s switches again. Use it after changing something outside Guard, or if a row looks stale.</string>
     <string name="reapply_action">Re-apply</string>
+    <string name="update_window_title">Update window</string>
+    <string name="update_window_closed">Closed. Guard cannot be updated while the store block is on.</string>
+    <string name="update_window_open">Open, %1$d minutes left</string>
+    <string name="update_window_hint">Lifts Guard\'s install block for fifteen minutes so the next Guard APK can be installed, then puts it back by itself. Nothing else about the block changes.</string>
+    <string name="update_window_action">Open</string>
+    <string name="enforced_paused">Paused for the update window</string>
 </resources>

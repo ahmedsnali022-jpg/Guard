@@ -118,6 +118,7 @@ data class GuardState(
     val storeSummary: String = "",
     val problems: List<String> = emptyList(),
     val ownerReport: List<Pair<String, String>> = emptyList(),
+    val installWindowUntil: Long = 0L,
     val uninstallSummary: String = "",
     val installedApps: List<Pair<String, String>> = emptyList(),
     val rules: List<Rule> = emptyList(),
@@ -222,6 +223,7 @@ fun loadState(ctx: Context): GuardState {
         storeSummary = Policy.storeSummary(ctx),
         problems = Policy.failures() + Policy.readErrors(),
         ownerReport = Policy.ownerReport(ctx),
+        installWindowUntil = Store.installWindowUntil(ctx),
         uninstallSummary = Policy.uninstallSummary(ctx),
         rules = Rules.all(ctx),
         attribution = Attribution.summary(),
@@ -258,6 +260,7 @@ fun GuardScreen(
     onToggleHideBlocked: (Boolean) -> Unit = {},
     onClearAutoBlocked: () -> Unit = {},
     onReapply: () -> Unit = {},
+    onOpenInstallWindow: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -316,6 +319,7 @@ fun GuardScreen(
                 onToggleHideBlocked = onToggleHideBlocked,
                 onClearAutoBlocked = onClearAutoBlocked,
                 onReapply = onReapply,
+                onOpenInstallWindow = onOpenInstallWindow,
             )
             }
         }
@@ -344,6 +348,7 @@ private fun Content(
     onToggleHideBlocked: (Boolean) -> Unit,
     onClearAutoBlocked: () -> Unit,
     onReapply: () -> Unit,
+    onOpenInstallWindow: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -571,6 +576,7 @@ private fun SwitchCard(
                     Policy.Enforced.YES -> stringResource(R.string.enforced) to Good
                     Policy.Enforced.NOT_GUARDS -> stringResource(R.string.enforced_elsewhere) to Accent
                     Policy.Enforced.NEEDS_OWNER -> stringResource(R.string.not_owner) to TextDim
+                    Policy.Enforced.PAUSED -> stringResource(R.string.enforced_paused) to Accent
                     Policy.Enforced.NO -> stringResource(R.string.not_enforced) to TextDim
                 }
                 Text(

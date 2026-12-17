@@ -37,6 +37,7 @@ object Store {
     private const val KEY_SNAPSHOT = "snapshot"
     private const val KEY_AUTO_BLOCKED = "auto_blocked"
     private const val KEY_UNINSTALL_ALL = "uninstall_all_applied"
+    private const val KEY_INSTALL_WINDOW = "install_window_until"
     private const val KEY_LOCK_UNTIL = "lock_until"
     private const val KEY_TRANSFER_READY = "transfer_ready"
 
@@ -144,6 +145,16 @@ object Store {
     fun clearAutoBlocked(ctx: Context) {
         prefs(ctx).edit().remove(KEY_AUTO_BLOCKED).commit()
     }
+
+    // A short window during which Guard's own install block is lifted, so Guard can be updated.
+
+    fun installWindowUntil(ctx: Context): Long = prefs(ctx).getLong(KEY_INSTALL_WINDOW, 0L)
+
+    fun setInstallWindowUntil(ctx: Context, at: Long) {
+        prefs(ctx).edit().putLong(KEY_INSTALL_WINDOW, at).commit()
+    }
+
+    fun installWindowOpen(ctx: Context): Boolean = installWindowUntil(ctx) > System.currentTimeMillis()
 
     /** Whether the global uninstall block has already been walked over every package. */
     fun uninstallAllApplied(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_UNINSTALL_ALL, false)

@@ -186,6 +186,12 @@ class MainActivity : ComponentActivity() {
                                 reload()
                             }
                         },
+                        onOpenInstallWindow = {
+                            if (canEdit()) {
+                                InstallWindow.open(this)
+                                reload()
+                            }
+                        },
                         onReapply = {
                             if (canEdit()) {
                                 Policy.apply(this)
