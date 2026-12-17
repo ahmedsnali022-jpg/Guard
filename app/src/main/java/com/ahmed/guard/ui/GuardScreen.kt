@@ -1061,6 +1061,7 @@ fun Banner(text: String) {
 
 @Composable
 private fun StatusBlock(state: GuardState) {
+    val ctx = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
         KeyValueRow("Device owner", if (state.owner) "yes" else "no")
         KeyValueRow(stringResource(R.string.status_filter), if (state.filterRunning) "running" else "stopped")
