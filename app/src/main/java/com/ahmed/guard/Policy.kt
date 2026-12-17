@@ -113,10 +113,18 @@ object Policy {
             }
         }.onFailure { fail("Private DNS", it) }
 
-        // 3. Restrictions.
-        restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, Store.bool(ctx, Store.BLOCK_SIDELOAD))
+        // 3. Install restrictions. Off means all three are cleared, whoever set them.
+        val windowOpen = Store.installWindowOpen(ctx)
+        val blockSideload = Store.bool(ctx, Store.BLOCK_SIDELOAD) && !windowOpen
+        restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, blockSideload)
         if (Build.VERSION.SDK_INT >= 29) {
-            restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, Store.bool(ctx, Store.BLOCK_SIDELOAD))
+            restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, blockSideload)
+        }
+        if (!blockSideload) {
+            takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+            if (Build.VERSION.SDK_INT >= 29) {
+                takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY)
+            }
         }
         val blockUsers = Store.bool(ctx, Store.BLOCK_USERS)
         restrict(dpm, admin, UserManager.DISALLOW_ADD_USER, blockUsers)
@@ -135,17 +143,14 @@ object Policy {
         restrict(dpm, admin, UserManager.DISALLOW_APPS_CONTROL, Store.bool(ctx, Store.BLOCK_APPS_CONTROL))
 
         // 4. Store installs blocked while the store itself stays visible.
-        restrict(
-            dpm,
-            admin,
-            UserManager.DISALLOW_INSTALL_APPS,
-            Store.bool(ctx, Store.BLOCK_STORE) && !Store.installWindowOpen(ctx),
-        )
-        if (Store.installWindowOpen(ctx)) InstallWindow.schedule(ctx, Store.installWindowUntil(ctx))
+        val blockStore = Store.bool(ctx, Store.BLOCK_STORE) && !windowOpen
+        restrict(dpm, admin, UserManager.DISALLOW_INSTALL_APPS, blockStore)
+        if (!blockStore) takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_APPS)
+        if (windowOpen) InstallWindow.schedule(ctx, Store.installWindowUntil(ctx))
 
         // 4b. Optional: hide the store apps entirely.
         runCatching {
-            val hide = Store.bool(ctx, Store.HIDE_STORES)
+            val hide = Store.bool(ctx, Store.HIDE_STORES) && !windowOpen
             for (store in Store.storePackages(ctx)) {
                 runCatching { dpm.setApplicationHidden(admin, store, hide) }.onFailure { fail(store, it) }
             }
@@ -193,6 +198,43 @@ object Policy {
         runCatching {
             if (wanted) dpm.addUserRestriction(admin, key) else dpm.clearUserRestriction(admin, key)
         }.onFailure { fail(key, it) }
+    }
+
+    /**
+     * Clears anything an earlier owner left behind: the three install
+     * restrictions, and the old owner's admin record if it is still active.
+     */
+    @Suppress("DEPRECATION")
+    fun clearInheritedBlocks(ctx: Context) {
+        if (!isDeviceOwner(ctx)) return
+        val dpm = dpm(ctx)
+        val admin = admin(ctx)
+        val um = ctx.getSystemService(UserManager::class.java)
+        for (key in listOf(
+            UserManager.DISALLOW_INSTALL_APPS,
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY,
+        )) {
+            if (!um.hasUserRestriction(key)) continue
+            takeOver(dpm, admin, key)
+            if (um.hasUserRestriction(key)) {
+                // Still enforced by someone else: drop that admin's record.
+                val andoff = ComponentName("app.plucky.dpc", "app.plucky.dpc.PluckyDAR")
+                if (runCatching { dpm.isAdminActive(andoff) }.getOrDefault(false)) {
+                    runCatching { dpm.removeActiveAdmin(andoff) }
+                }
+            }
+        }
+    }
+
+    /**
+     * A restriction set by the previous owner keeps its attribution after a
+     * transfer, and a plain clear can leave it in place. Adding it under Guard's
+     * own admin first, then clearing it, makes the record Guard's and removes it.
+     */
+    private fun takeOver(dpm: DevicePolicyManager, admin: ComponentName, key: String) {
+        runCatching { dpm.addUserRestriction(admin, key) }
+        runCatching { dpm.clearUserRestriction(admin, key) }
     }
 
     private fun privateDnsError(result: Int): String = when (result) {
