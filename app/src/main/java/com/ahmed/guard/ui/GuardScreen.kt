@@ -123,6 +123,7 @@ data class GuardState(
     val installWindowUntil: Long = 0L,
     val appRules: Map<String, AppRule> = emptyMap(),
     val usageAllowed: Boolean = false,
+    val pinnedApps: Set<String> = emptySet(),
     val enabled: Boolean = true,
     val uninstallSummary: String = "",
     val installedApps: List<Pair<String, String>> = emptyList(),
@@ -232,6 +233,7 @@ fun loadState(ctx: Context): GuardState {
         installWindowUntil = Store.installWindowUntil(ctx),
         appRules = AppRules.all(ctx),
         usageAllowed = BlockEngine.usageAllowed(ctx),
+        pinnedApps = Store.pinnedApps(ctx),
         enabled = Store.bool(ctx, Store.ENABLED, true),
         uninstallSummary = Policy.uninstallSummary(ctx),
         rules = Rules.all(ctx),
@@ -275,6 +277,7 @@ fun GuardScreen(
     onOpenApps: () -> Unit = {},
     onClearInherited: () -> Unit = {},
     onOpenBatterySettings: () -> Unit = {},
+    onOpenProtect: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -339,6 +342,7 @@ fun GuardScreen(
                 onOpenApps = onOpenApps,
                 onClearInherited = onClearInherited,
                 onOpenBatterySettings = onOpenBatterySettings,
+                onOpenProtect = onOpenProtect,
             )
             }
         }
@@ -373,6 +377,7 @@ private fun Content(
     onOpenApps: () -> Unit,
     onClearInherited: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onOpenProtect: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -432,16 +437,20 @@ private fun Content(
         }
         item {
             ActionRow(
-                label = stringResource(R.string.uninstall_row_title),
+                label = stringResource(R.string.protect_row_title),
                 sub = when {
                     state.values[Store.BLOCK_ALL_UNINSTALL] == true -> stringResource(R.string.uninstall_all_sub)
-                    state.protectedApps.isEmpty() -> stringResource(R.string.uninstall_none_sub)
-                    else -> stringResource(R.string.protected_summary, state.protectedApps.size)
+                    state.protectedApps.isEmpty() && state.pinnedApps.isEmpty() -> stringResource(R.string.uninstall_none_sub)
+                    else -> stringResource(
+                        R.string.protect_summary,
+                        state.protectedApps.size,
+                        state.pinnedApps.size,
+                    )
                 },
-                info = stringResource(R.string.uninstall_row_hint),
+                info = stringResource(R.string.protect_row_hint),
                 action = stringResource(R.string.manage),
-                enabled = editable,
-                onClick = { showUninstall = true },
+                enabled = true,
+                onClick = onOpenProtect,
             )
         }
 

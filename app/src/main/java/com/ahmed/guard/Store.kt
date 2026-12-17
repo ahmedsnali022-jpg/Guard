@@ -178,6 +178,16 @@ object Store {
     private const val KEY_STORES = "known_stores"
     private const val KEY_PINNED_PERMS = "pinned_perms"
 
+    private const val KEY_PINNED_APPS = "pinned_apps"
+
+    /** Apps whose permissions Guard pins. */
+    fun pinnedApps(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_PINNED_APPS, null)?.toSet() ?: emptySet()
+
+    fun pinApp(ctx: Context, pkg: String) = editSet(ctx, KEY_PINNED_APPS) { it.add(pkg) }
+
+    fun unpinApp(ctx: Context, pkg: String) = editSet(ctx, KEY_PINNED_APPS) { it.remove(pkg) }
+
     /** Permissions Guard has pinned for protected apps: "package|permission". */
     fun pinnedPerms(ctx: Context): Set<String> =
         prefs(ctx).getStringSet(KEY_PINNED_PERMS, null)?.toSet() ?: emptySet()
@@ -186,10 +196,20 @@ object Store {
         prefs(ctx).edit().putStringSet(KEY_PINNED_PERMS, HashSet(values)).commit()
     }
 
+    /** Well known store packages, named in advance because a hidden app cannot be found by query. */
+    private val DEFAULT_STORES = listOf(
+        "com.android.vending",
+        "com.google.android.apps.youtube.music",
+        "com.amazon.venezia",
+        "com.sec.android.app.samsungapps",
+        "com.huawei.appmarket",
+        "com.xiaomi.market",
+    )
+
     /** Store packages we have hidden before, so they can be found again while hidden. */
     fun knownStores(ctx: Context): List<String> {
         val stored = prefs(ctx).getStringSet(KEY_STORES, null)?.toList() ?: emptyList()
-        return (stored + storePackages(ctx)).distinct()
+        return (stored + storePackages(ctx) + DEFAULT_STORES).distinct()
     }
 
     fun rememberStores(ctx: Context, packages: List<String>) {

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ahmed.guard.ui.AppsScreen
+import com.ahmed.guard.ui.ProtectScreen
 import com.ahmed.guard.ui.GuardScreen
 import com.ahmed.guard.ui.GuardState
 import com.ahmed.guard.ui.GuardTheme
@@ -32,7 +33,7 @@ object Session {
     var unlocked by mutableStateOf(false)
 }
 
-private enum class Screen { HOME, APPS, RULES, LOG }
+private enum class Screen { HOME, APPS, PROTECT, RULES, LOG }
 
 class MainActivity : ComponentActivity() {
 
@@ -202,6 +203,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onRefresh = { reload() },
                         onOpenApps = { screen = Screen.APPS },
+                        onOpenProtect = { screen = Screen.PROTECT },
                         onOpenBatterySettings = {
                             Store.setBool(this, "battery_hint_done", true)
                             runCatching {
@@ -275,6 +277,28 @@ class MainActivity : ComponentActivity() {
                         onOpenUsageSettings = {
                             runCatching {
                                 startActivity(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            }
+                        },
+                        onBack = { screen = Screen.HOME },
+                    )
+
+                    Screen.PROTECT -> ProtectScreen(
+                        apps = state.installedApps,
+                        uninstallBlocked = state.protectedApps,
+                        pinned = state.pinnedApps,
+                        editable = canEdit(),
+                        onToggleUninstall = { pkg, on ->
+                            if (canEdit()) {
+                                if (on) Store.protect(this, pkg) else Store.unprotect(this, pkg)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onTogglePin = { pkg, on ->
+                            if (canEdit()) {
+                                if (on) Store.pinApp(this, pkg) else Store.unpinApp(this, pkg)
+                                Policy.apply(this)
+                                reload()
                             }
                         },
                         onBack = { screen = Screen.HOME },

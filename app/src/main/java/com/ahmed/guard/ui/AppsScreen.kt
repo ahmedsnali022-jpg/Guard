@@ -284,3 +284,76 @@ private fun dayLabel(day: Int): String = when (day) {
     Calendar.SATURDAY -> "Sa"
     else -> "Su"
 }
+
+/** One per-app screen, two ticks per app: uninstall blocked, permissions pinned. */
+@Composable
+fun ProtectScreen(
+    apps: List<Pair<String, String>>,
+    uninstallBlocked: Set<String>,
+    pinned: Set<String>,
+    editable: Boolean,
+    onToggleUninstall: (String, Boolean) -> Unit,
+    onTogglePin: (String, Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.protect_screen_title),
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            SmallButton(stringResource(R.string.back), onBack)
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            label = { Text(stringResource(R.string.search_apps)) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        )
+        FlatDivider()
+        val filtered = if (query.isBlank()) apps else apps.filter { it.second.contains(query, true) }
+        LazyColumn(Modifier.fillMaxWidth()) {
+            items(filtered) { (pkg, name) ->
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            name,
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        )
+                        Column(horizontalAlignment = Alignment.End) {
+                            SmallButton(
+                                stringResource(R.string.chip_no_uninstall),
+                                { onToggleUninstall(pkg, !uninstallBlocked.contains(pkg)) },
+                                editable,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            SmallButton(
+                                stringResource(R.string.chip_perms_pinned),
+                                { onTogglePin(pkg, !pinned.contains(pkg)) },
+                                editable,
+                            )
+                        }
+                    }
+                    FlatDivider()
+                }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}

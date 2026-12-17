@@ -207,4 +207,11 @@
     <string name="battery_sub">Needed so a time limit lands without opening Guard</string>
     <string name="battery_done">Opened once. Set it to unrestricted there.</string>
     <string name="battery_hint">XOS can stop background apps. Open this and set Guard\'s battery use to unrestricted and allow autostart, or a time limit can land minutes late.</string>
+    <string name="protect_row_title">Protect apps</string>
+    <string name="protect_summary">%1$d no uninstall, %2$d permissions pinned</string>
+    <string name="protect_row_hint">One screen, two ticks per app: block uninstall, and pin the permissions the app already holds so Settings cannot take them away. The switch above this row is different: it applies to every app and stops data being wiped or permissions changed.</string>
+    <string name="protect_screen_title">Protect apps</string>
+    <string name="chip_no_uninstall">No uninstall</string>
+    <string name="chip_perms_pinned">Permissions pinned</string>
+    <string name="global_apps_control_desc">Applies to every app: stops another app\'s data being wiped or its permissions changed from Settings. There is no per-app version of this one, because Android offers it as a whole-device restriction.</string>
 </resources>

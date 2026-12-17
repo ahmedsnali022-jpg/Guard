@@ -162,7 +162,8 @@ object Policy {
             val hide = Store.bool(ctx, Store.HIDE_STORES) && !windowOpen
             // A hidden package disappears from package queries, so the known list is
             // what makes turning the switch off able to find it again.
-            val stores = Store.knownStores(ctx)
+            // Include anything currently hidden, which is invisible to package queries.
+            val stores = (Store.knownStores(ctx) + hiddenPackages(ctx)).distinct()
             if (hide) Store.rememberStores(ctx, stores)
             for (store in stores) {
                 runCatching { dpm.setApplicationHidden(admin, store, hide) }.onFailure { fail(store, it) }
@@ -282,6 +283,21 @@ object Policy {
         runCatching { clearInheritedBlocks(ctx) }.onFailure { fail("Inherited", it) }
     }
 
+    /** Packages the device policy currently hides. Hidden apps do not answer queries. */
+    fun hiddenPackages(ctx: Context): List<String> {
+        if (!isDeviceOwner(ctx)) return emptyList()
+        val dpm = dpm(ctx)
+        val admin = admin(ctx)
+        val all = runCatching {
+            ctx.packageManager.getInstalledApplications(android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES)
+                .map { it.packageName }
+        }.getOrDefault(emptyList())
+        return all.filter { pkg ->
+            pkg != ctx.packageName &&
+                runCatching { dpm.isApplicationHidden(admin, pkg) }.getOrDefault(false)
+        }
+    }
+
     /**
      * Clears anything an earlier owner left behind: the three install
      * restrictions, and the old owner's admin record if it is still active.
@@ -292,6 +308,12 @@ object Policy {
         val dpm = dpm(ctx)
         val admin = admin(ctx)
         val um = ctx.getSystemService(UserManager::class.java)
+        // Anything hidden or suspended by whoever came before.
+        val hidden = hiddenPackages(ctx)
+        for (pkg in hidden) {
+            runCatching { dpm.setApplicationHidden(admin, pkg, false) }.onFailure { fail(pkg, it) }
+            runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), false) }.onFailure { fail(pkg, it) }
+        }
         for (key in listOf(
             UserManager.DISALLOW_INSTALL_APPS,
             UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
@@ -328,7 +350,7 @@ object Policy {
     private fun pinPermissions(ctx: Context, dpm: DevicePolicyManager, admin: ComponentName) {
         val pm = ctx.packageManager
         val want = HashSet<String>()
-        for (pkg in Store.protectedApps(ctx)) {
+        for (pkg in Store.pinnedApps(ctx)) {
             val info = runCatching {
                 pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_PERMISSIONS)
             }.getOrNull() ?: continue
@@ -505,12 +527,10 @@ object Policy {
 
     fun storeSummary(ctx: Context): String {
         if (!isDeviceOwner(ctx)) return "not device owner"
-        val stores = Store.storePackages(ctx)
-        if (stores.isEmpty()) return "no store app found"
-        val hidden = stores.count {
-            runCatching { dpm(ctx).isApplicationHidden(admin(ctx), it) }.getOrDefault(false)
-        }
-        return if (hidden > 0) "$hidden of ${stores.size} store apps hidden" else "stores open"
+        val hidden = hiddenPackages(ctx)
+        if (hidden.isEmpty()) return "stores open"
+        val names = hidden.take(3).joinToString(", ")
+        return "hidden: $names" + if (hidden.size > 3) " and ${hidden.size - 3} more" else ""
     }
 
     fun uninstallSummary(ctx: Context): String {
