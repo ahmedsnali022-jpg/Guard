@@ -543,21 +543,52 @@ private fun Content(
                 onLockFor = onLockFor,
             )
         }
+        item { SectionLabel(stringResource(R.string.status_sec_app)) }
         item {
-            TransferCard(
-                state = state,
-                editable = editable,
-                onCopy = onCopyComponent,
-                onRequest = onRequestTransfer,
-                onOpen = { showTransfer = true },
-                onRelease = onRelease,
+            StatusRow(
+                label = stringResource(R.string.status_owner),
+                value = if (state.owner) stringResource(R.string.status_yes) else stringResource(R.string.status_no),
+                info = stringResource(R.string.info_owner),
+                valueColor = if (state.owner) Good else Danger,
+            )
+        }
+        item {
+            StatusRow(
+                label = stringResource(R.string.status_component),
+                value = state.component,
+                info = stringResource(R.string.info_component),
+                mono = true,
+                action = stringResource(R.string.copy),
+                onAction = onCopyComponent,
+            )
+        }
+        item {
+            val ready = state.transferReadyAt > 0L && System.currentTimeMillis() >= state.transferReadyAt
+            val waiting = state.transferReadyAt > 0L && !ready
+            StatusActionRow(
+                label = stringResource(R.string.status_transfer),
+                info = stringResource(R.string.info_transfer),
+                note = if (waiting) stringResource(R.string.transfer_wait, fmt(state.transferReadyAt)) else null,
+                action = if (ready) stringResource(R.string.transfer_now) else stringResource(R.string.transfer_request),
+                enabled = if (ready) true else editable && state.transferReadyAt == 0L,
+                onClick = if (ready) onOpen else onRequest,
+            )
+        }
+        item {
+            val ready = state.transferReadyAt > 0L && System.currentTimeMillis() >= state.transferReadyAt
+            StatusActionRow(
+                label = stringResource(R.string.status_release),
+                info = stringResource(R.string.info_release),
+                action = stringResource(R.string.release),
+                enabled = ready,
+                onClick = onRelease,
             )
         }
 
+        item { SectionLabel(stringResource(R.string.status_sec_leftovers)) }
         item {
-            ActionRow(
+            StatusActionRow(
                 label = stringResource(R.string.clear_inherited_title),
-                sub = stringResource(R.string.clear_inherited_sub),
                 info = stringResource(R.string.clear_inherited_hint),
                 action = stringResource(R.string.clear_inherited_action),
                 enabled = editable,
@@ -831,44 +862,6 @@ private fun LockCard(
 }
 
 @Composable
-private fun TransferCard(
-    state: GuardState,
-    editable: Boolean,
-    onCopy: () -> Unit,
-    onRequest: () -> Unit,
-    onOpen: () -> Unit,
-    onRelease: () -> Unit,
-) {
-    val now = System.currentTimeMillis()
-    val ready = state.transferReadyAt > 0L && now >= state.transferReadyAt
-    SectionCard {
-        Text(stringResource(R.string.transfer_code_label), color = TextDim, fontSize = 12.sp)
-        Text(state.component, color = Accent, fontFamily = Mono, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            SmallButton(stringResource(R.string.copy), onCopy, true)
-        }
-        HorizontalDivider(color = Line)
-        Text(stringResource(R.string.release_hint), color = TextDim, fontSize = 12.sp)
-        if (state.transferReadyAt > 0L && !ready) {
-            Text(
-                stringResource(R.string.transfer_wait, fmt(state.transferReadyAt)),
-                color = Danger,
-                fontFamily = Mono,
-                fontSize = 12.sp,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (!ready) {
-                SmallButton(stringResource(R.string.transfer_request), onRequest, editable && state.transferReadyAt == 0L)
-            } else {
-                SmallButton(stringResource(R.string.transfer_now), onOpen, true)
-                SmallButton(stringResource(R.string.release), onRelease, true)
-            }
-        }
-    }
-}
-
-@Composable
 private fun PinDialog(hasPin: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }
     AlertDialog(
@@ -1088,30 +1081,56 @@ fun Banner(text: String) {
 @Composable
 private fun StatusBlock(state: GuardState) {
     val ctx = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
-        KeyValueRow("Device owner", if (state.owner) "yes" else "no")
-        KeyValueRow(stringResource(R.string.status_filter), if (state.filterRunning) "running" else "stopped")
-        KeyValueRow(stringResource(R.string.status_vpn), state.vpn)
-        KeyValueRow(stringResource(R.string.status_dns), state.dns)
-        KeyValueRow(stringResource(R.string.status_stores), state.storeSummary)
-        KeyValueRow(stringResource(R.string.status_uninstall), state.uninstallSummary)
-        KeyValueRow(
-            "Background checks",
-            when {
-                com.ahmed.guard.WatchService.running -> "running"
-                com.ahmed.guard.Policy.watchError != null -> com.ahmed.guard.Policy.watchError ?: "not running"
-                com.ahmed.guard.WatchService.needsWatch(ctx) -> "waiting for a rule"
-                else -> "not needed"
-            },
+    Column(Modifier.fillMaxWidth()) {
+        StatusRow(
+            label = stringResource(R.string.status_filter),
+            value = if (state.filterRunning) stringResource(R.string.status_running) else stringResource(R.string.status_stopped),
+            info = stringResource(R.string.info_filter),
+            valueColor = if (state.filterRunning) Good else Danger,
         )
-        for ((label, value) in state.ownerReport) {
-            KeyValueRow(label, value)
+        StatusRow(
+            label = stringResource(R.string.status_vpn),
+            value = state.vpn,
+            info = stringResource(R.string.info_vpn),
+        )
+        StatusRow(
+            label = stringResource(R.string.status_dns),
+            value = state.dns,
+            info = stringResource(R.string.info_dns),
+        )
+        StatusRow(
+            label = stringResource(R.string.status_stores),
+            value = state.storeSummary,
+            info = stringResource(R.string.info_stores),
+        )
+        StatusRow(
+            label = stringResource(R.string.status_uninstall),
+            value = state.uninstallSummary,
+            info = stringResource(R.string.info_uninstall),
+        )
+        StatusRow(
+            label = stringResource(R.string.status_background),
+            value = when {
+                com.ahmed.guard.WatchService.running -> stringResource(R.string.status_running)
+                com.ahmed.guard.Policy.watchError != null -> com.ahmed.guard.Policy.watchError ?: stringResource(R.string.status_stopped)
+                com.ahmed.guard.WatchService.needsWatch(ctx) -> stringResource(R.string.status_waiting)
+                else -> stringResource(R.string.status_not_needed)
+            },
+            info = stringResource(R.string.info_background),
+        )
+        // The owner row above already answers this one, so it is not repeated here.
+        for ((label, value) in state.ownerReport.filter { it.first != "Device owner" }) {
+            StatusRow(
+                label = label,
+                value = value,
+                info = stringResource(R.string.info_restriction),
+                mono = value.startsWith("com.") || value.startsWith("app."),
+            )
         }
         for (problem in state.problems) {
-            Text(problem, color = Danger, fontSize = 12.sp, fontFamily = Mono)
+            StatusNote(problem)
         }
     }
-    FlatDivider()
 }
 
 @Composable

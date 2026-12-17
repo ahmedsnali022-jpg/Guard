@@ -202,9 +202,35 @@
     <string name="webview_title">Android System WebView</string>
     <string name="webview_row_note">Pages inside an app count as that app, so a rule on WebView itself never fires. Add the rule to the app that shows the pages instead.</string>
     <string name="webview_pick_host">Pick the app instead</string>
+    <!-- Status screen: one header size, one row label size, one row value size. -->
+    <string name="status_sec_app">This app</string>
+    <string name="status_sec_leftovers">Leftovers</string>
+    <string name="status_owner">Device owner</string>
+    <string name="status_component">Admin id</string>
+    <string name="status_transfer">Transfer ownership</string>
+    <string name="status_release">Release ownership</string>
+    <string name="status_background">Background checks</string>
+    <string name="status_yes">yes</string>
+    <string name="status_no">no</string>
+    <string name="status_running">running</string>
+    <string name="status_stopped">stopped</string>
+    <string name="status_waiting">waiting for a rule</string>
+    <string name="status_not_needed">not needed</string>
+
+    <string name="info_owner">yes means this app is the phone\'s device owner, which is what lets it lock the settings it locks. no means every switch here can be changed by hand.</string>
+    <string name="info_component">The name the phone uses for this app\'s admin. You only need it when another app takes ownership of the phone.</string>
+    <string name="info_transfer">Hands the phone back to a normal app. Only possible after the waiting period, which starts when you ask for it.</string>
+    <string name="info_release">Gives up ownership completely. Nothing this app set stays locked, so the phone goes back to plain Android.</string>
+    <string name="info_filter">running means the filter is working and blocked names are being refused. stopped means nothing is being filtered.</string>
+    <string name="info_vpn">Which app holds the phone\'s always-on VPN slot. It has to be this app for filtering to start with the phone.</string>
+    <string name="info_dns">The Private DNS setting the phone is locked to. NextDNS here means lookups go to NextDNS even when the filter is off.</string>
+    <string name="info_stores">Whether the Play Store and the other app stores are hidden from the launcher right now.</string>
+    <string name="info_uninstall">Whether uninstalling is blocked: every app, or only the ones you ticked.</string>
+    <string name="info_background">running means the background check is awake and watching app rules. waiting for a rule means nothing needs watching yet. not needed means no app has a schedule or a daily limit.</string>
+    <string name="info_restriction">A limit the phone reports, and the app holding it. If the app named here is not this one, something older is still in charge of that limit.</string>
     <string name="clear_inherited_title">Clear leftover blocks</string>
     <string name="clear_inherited_sub">For a block an earlier owner left behind</string>
-    <string name="clear_inherited_hint">Clears install restrictions that were set before Guard took over, and removes the old owner\'s admin record if it is still holding one. Use it if an install is refused and every install switch is already off.</string>
+    <string name="clear_inherited_hint">Removes install limits an earlier app set and its admin record, for when an install is refused and every install switch is already off.</string>
     <string name="clear_inherited_action">Clear</string>
     <string name="master_title">Device</string>
     <string name="master_on">On, enforcing every switch below</string>
