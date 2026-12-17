@@ -20,9 +20,9 @@ object BlockEngine {
         BlockMode.BUDGET -> {
             val allowed = rule.minutes * 60_000L
             // Our own monotonic count first; the system total only as a floor.
-            if (UsageClock.ownMs(ctx, pkg) >= allowed) return true
+            val own = UsageClock.ownMs(ctx, pkg)
             val system = systemUsedTodayMs(ctx, pkg)
-            system != null && system >= allowed
+            own >= allowed || (system != null && system >= allowed)
         }
     }
 
