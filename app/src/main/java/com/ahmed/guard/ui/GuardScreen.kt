@@ -9,7 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -554,6 +561,8 @@ private fun SwitchCard(
 ) {
     val value = state.values[row.key] == true
     val enforced = state.enforced[row.key] == true
+    val desc = row.descRes
+    var showInfo by remember { mutableStateOf(false) }
     SectionCard {
         Row(
             Modifier.fillMaxWidth(),
@@ -561,9 +570,12 @@ private fun SwitchCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(row.titleRes), color = TextMain, fontSize = 15.sp)
-                row.descRes?.let {
-                    Text(stringResource(it), color = TextDim, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(row.titleRes), color = TextMain, fontSize = 15.sp)
+                    if (desc != null) {
+                        Spacer(Modifier.width(6.dp))
+                        InfoDot { showInfo = true }
+                    }
                 }
                 Text(
                     stringResource(
@@ -584,6 +596,31 @@ private fun SwitchCard(
                 enabled = editable,
             )
         }
+    }
+    if (showInfo && desc != null) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(stringResource(row.titleRes)) },
+            text = { Text(stringResource(desc), color = TextMain, fontSize = 14.sp) },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
+}
+
+/** The small "i" that opens a switch explanation, so rows stay one line. */
+@Composable
+private fun InfoDot(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .border(1.dp, Line, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("i", color = TextDim, fontSize = 11.sp)
     }
 }
 
@@ -811,6 +848,7 @@ private fun VpnAppCard(
     onSetVpnPackage: (String) -> Unit,
 ) {
     var showPicker by remember { mutableStateOf(false) }
+    var vpnInfo by remember { mutableStateOf(false) }
     val current = state.vpnApps.firstOrNull { it.first == state.vpnPackage }?.second ?: state.vpnPackage
     SectionCard {
         Row(
@@ -819,15 +857,28 @@ private fun VpnAppCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.padding(end = 8.dp)) {
-                Text(stringResource(R.string.vpn_app_title), color = TextMain, fontSize = 15.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.vpn_app_title), color = TextMain, fontSize = 15.sp)
+                    Spacer(Modifier.width(6.dp))
+                    InfoDot { vpnInfo = true }
+                }
                 Text(current, color = Accent, fontSize = 12.sp, fontFamily = Mono)
             }
             SmallButton(stringResource(R.string.change), { showPicker = true }, editable)
         }
-        Text(stringResource(R.string.vpn_app_hint), color = TextDim, fontSize = 12.sp)
         if (state.vpnPackage != "com.ahmed.guard") {
             Text(stringResource(R.string.vpn_app_other), color = Danger, fontSize = 12.sp)
         }
+    }
+    if (vpnInfo) {
+        AlertDialog(
+            onDismissRequest = { vpnInfo = false },
+            title = { Text(stringResource(R.string.vpn_app_title)) },
+            text = { Text(stringResource(R.string.vpn_app_hint), color = TextMain, fontSize = 14.sp) },
+            confirmButton = {
+                TextButton(onClick = { vpnInfo = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
     }
     if (showPicker) {
         AlertDialog(
@@ -929,6 +980,7 @@ private fun BlockedAppsCard(
     onClearAuto: () -> Unit,
     onManage: () -> Unit,
 ) {
+    var blockedInfo by remember { mutableStateOf(false) }
     SectionCard {
         Row(
             Modifier.fillMaxWidth(),
@@ -936,7 +988,11 @@ private fun BlockedAppsCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.padding(end = 8.dp)) {
-                Text(stringResource(R.string.section_blocked), color = TextMain, fontSize = 15.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.section_blocked), color = TextMain, fontSize = 15.sp)
+                    Spacer(Modifier.width(6.dp))
+                    InfoDot { blockedInfo = true }
+                }
                 Text(
                     stringResource(R.string.blocked_summary, state.blockedApps.size),
                     color = TextDim,
@@ -945,7 +1001,16 @@ private fun BlockedAppsCard(
             }
             SmallButton(stringResource(R.string.manage), onManage, editable)
         }
-        Text(stringResource(R.string.blocked_hint), color = TextDim, fontSize = 12.sp)
+        if (blockedInfo) {
+            AlertDialog(
+                onDismissRequest = { blockedInfo = false },
+                title = { Text(stringResource(R.string.section_blocked)) },
+                text = { Text(stringResource(R.string.blocked_hint), color = TextMain, fontSize = 14.sp) },
+                confirmButton = {
+                    TextButton(onClick = { blockedInfo = false }) { Text(stringResource(R.string.close)) }
+                },
+            )
+        }
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
