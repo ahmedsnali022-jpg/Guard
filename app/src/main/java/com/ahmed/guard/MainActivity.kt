@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onLockFor = { millis ->
                             if (canEdit()) {
-                                Store.setLockUntil(this, System.currentTimeMillis() + millis)
+                                Monotonic.set(this, Store.KEY_LOCK, millis)
                                 reload()
                             }
                         },
@@ -249,7 +249,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenUsageSettings = {
                             runCatching {
-                                startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                                startActivity(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
                             }
                         },
                         onBack = { screen = Screen.HOME },

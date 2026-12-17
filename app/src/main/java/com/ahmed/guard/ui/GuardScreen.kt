@@ -225,7 +225,8 @@ fun loadState(ctx: Context): GuardState {
         hideBlocked = Store.bool(ctx, Store.HIDE_BLOCKED, false),
         autoBlocked = Store.autoBlocked(ctx),
         storeSummary = Policy.storeSummary(ctx),
-        problems = Policy.failures() + Policy.readErrors(),
+        problems = Policy.failures() + Policy.readErrors() +
+            listOfNotNull(BlockEngine.clockNotice),
         ownerReport = Policy.ownerReport(ctx),
         installWindowUntil = Store.installWindowUntil(ctx),
         appRules = AppRules.all(ctx),

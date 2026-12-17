@@ -148,13 +148,17 @@ object Store {
 
     // A short window during which Guard's own install block is lifted, so Guard can be updated.
 
-    fun installWindowUntil(ctx: Context): Long = prefs(ctx).getLong(KEY_INSTALL_WINDOW, 0L)
+    const val KEY_WINDOW = "install_window"
+
+    /** Wall deadline, for display. */
+    fun installWindowUntil(ctx: Context): Long = Monotonic.wallDeadline(ctx, KEY_WINDOW)
 
     fun setInstallWindowUntil(ctx: Context, at: Long) {
-        prefs(ctx).edit().putLong(KEY_INSTALL_WINDOW, at).commit()
+        val left = at - System.currentTimeMillis()
+        if (left > 0) Monotonic.set(ctx, KEY_WINDOW, left) else Monotonic.clear(ctx, KEY_WINDOW)
     }
 
-    fun installWindowOpen(ctx: Context): Boolean = installWindowUntil(ctx) > System.currentTimeMillis()
+    fun installWindowOpen(ctx: Context): Boolean = Monotonic.remaining(ctx, KEY_WINDOW) > 0
 
     /** Whether the global uninstall block has already been walked over every package. */
     fun uninstallAllApplied(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_UNINSTALL_ALL, false)
@@ -189,13 +193,17 @@ object Store {
 
     // Lock: a time period during which nothing inside can change.
 
-    fun lockUntil(ctx: Context): Long = prefs(ctx).getLong(KEY_LOCK_UNTIL, 0L)
+    const val KEY_LOCK = "time_lock"
+
+    /** Wall deadline, for display. */
+    fun lockUntil(ctx: Context): Long = Monotonic.wallDeadline(ctx, KEY_LOCK)
 
     fun setLockUntil(ctx: Context, at: Long) {
-        prefs(ctx).edit().putLong(KEY_LOCK_UNTIL, at).commit()
+        val left = at - System.currentTimeMillis()
+        if (left > 0) Monotonic.set(ctx, KEY_LOCK, left) else Monotonic.clear(ctx, KEY_LOCK)
     }
 
-    fun isTimeLocked(ctx: Context): Boolean = lockUntil(ctx) > System.currentTimeMillis()
+    fun isTimeLocked(ctx: Context): Boolean = Monotonic.remaining(ctx, KEY_LOCK) > 0
 
     // Transfers away are allowed only after this moment.
 

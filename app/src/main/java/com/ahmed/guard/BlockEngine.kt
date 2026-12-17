@@ -84,10 +84,28 @@ object BlockEngine {
         return out
     }
 
+    private const val KEY_LAST_WALL = "last_wall_ms"
+    private const val BACK_JUMP_MS = 120_000L
+
+    @Volatile
+    var clockNotice: String? = null
+
     /** Suspends what should be suspended and releases what should not be. */
     @Synchronized
     fun reconcile(ctx: Context) {
         if (!Policy.isDeviceOwner(ctx)) return
+        // A clock that jumps backwards must never open an app early: keep what is
+        // blocked right now and say so, rather than trusting the new wall time.
+        val nowWall = System.currentTimeMillis()
+        val lastWall = Store.prefs(ctx).getLong(KEY_LAST_WALL, 0L)
+        val jumpedBack = lastWall > 0L && nowWall < lastWall - BACK_JUMP_MS
+        Store.prefs(ctx).edit().putLong(KEY_LAST_WALL, nowWall).commit()
+        if (jumpedBack) {
+            clockNotice = "The clock moved back to " +
+                java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US).format(java.util.Date(nowWall)) +
+                ". Blocked apps were left blocked rather than reopened early."
+            return
+        }
         val want = effective(ctx)
         val before = Store.suspendedBefore(ctx)
         val toSuspend = want - before

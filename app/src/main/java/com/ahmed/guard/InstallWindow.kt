@@ -41,7 +41,7 @@ object InstallWindow {
     }
 
     fun minutesLeft(ctx: Context): Long {
-        val left = Store.installWindowUntil(ctx) - System.currentTimeMillis()
+        val left = Monotonic.remaining(ctx, Store.KEY_WINDOW)
         return if (left <= 0) 0 else (left + 59_999L) / 60_000L
     }
 }
