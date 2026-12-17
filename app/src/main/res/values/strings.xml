@@ -31,7 +31,7 @@
     <string name="sw_block_clock_desc">Includes switching automatic time off.</string>
     <string name="sw_block_tethering">Block hotspot and tethering</string>
     <string name="sw_block_apps_control">Block clearing or force-stopping apps</string>
-    <string name="sw_block_apps_control_desc">Stops another app\'s data being wiped or its permissions changed from Settings. Separately, a Protected app keeps every dangerous permission it already holds: that grant becomes policy-owned and Settings shows it as managed. A permission the app has never been granted is not invented, and a newly requested one still asks once.</string>
+    <string name="sw_block_apps_control_desc">Applies to every app, and there is no per-app version of it: Android offers this one as a whole-device restriction. It stops another app\'s data being wiped or its permissions changed from Settings. Separately, a Protected app keeps every dangerous permission it already holds: that grant becomes policy-owned and Settings shows it as managed. A permission the app has never been granted is not invented, and a newly requested one still asks once.</string>
 
     <string name="enforced">Enforced</string>
     <string name="not_enforced">Not enforced</string>
@@ -187,7 +187,12 @@
     <string name="rules_global_title">Network rules</string>
     <string name="rules_app_title">Per app rules</string>
     <string name="rules_global_empty">No network rules yet. Add one below, or import a hosts file, and it applies to every app on the phone.</string>
-    <string name="rules_app_empty">No per-app rules yet. Add a rule, then pick the app it applies to.</string>
+    <string name="rules_app_empty">No per-app rules yet. Choose an app, then add the entries for it.</string>
+    <string name="rules_app_entries_empty">No entries for this app yet.</string>
+    <plurals name="rule_entries">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
     <string name="rules_global_hint">A rule here applies to every app. A hostname covers its subdomains, and allow beats block.</string>
     <string name="rules_app_hint">A rule here applies only to the app you pick, and beats a network rule with the same hostname.</string>
     <string name="blocked_verdict">Blocked</string>
@@ -213,7 +218,6 @@
     <string name="protect_screen_title">Protect apps</string>
     <string name="chip_no_uninstall">No uninstall</string>
     <string name="chip_perms_pinned">Permissions pinned</string>
-    <string name="global_apps_control_desc">Applies to every app: stops another app\'s data being wiped or its permissions changed from Settings. There is no per-app version of this one, because Android offers it as a whole-device restriction.</string>
     <string name="new_app_action_title">What happens to a new app</string>
     <string name="new_app_remove">Remove: uninstalled straight away</string>
     <string name="new_app_lock">Lock: suspended and left installed</string>

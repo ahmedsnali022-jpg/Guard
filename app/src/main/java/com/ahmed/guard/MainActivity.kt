@@ -22,6 +22,7 @@ import com.ahmed.guard.ui.GuardState
 import com.ahmed.guard.ui.GuardTheme
 import com.ahmed.guard.ui.LogEntryView
 import com.ahmed.guard.ui.LogScreen
+import com.ahmed.guard.ui.PerAppRulesScreen
 import com.ahmed.guard.ui.RulesScreen
 import com.ahmed.guard.ui.loadState
 import kotlinx.coroutines.delay
@@ -34,7 +35,7 @@ object Session {
     var unlocked by mutableStateOf(false)
 }
 
-private enum class Screen { HOME, APPS, PROTECT, RULES, LOG }
+private enum class Screen { HOME, APPS, PROTECT, RULES, RULES_APP, LOG }
 
 class MainActivity : ComponentActivity() {
 
@@ -45,6 +46,12 @@ class MainActivity : ComponentActivity() {
 
     /** Which rules screen is open: true for the global one, false for per app. */
     private var rulesGlobal by mutableStateOf(true)
+
+    /** The app whose own rule screen is open, when one is. */
+    private var ruleApp by mutableStateOf<String?>(null)
+
+    /** Where the next imported file's entries go: null means every app. */
+    private var importScope: String? = null
 
     private var showNewAppAction by mutableStateOf(false)
     private var screen by mutableStateOf(Screen.HOME)
@@ -62,7 +69,7 @@ class MainActivity : ComponentActivity() {
             importMessage = if (text == null) {
                 "Could not read that file"
             } else {
-                RuleImport.importText(this, text).summary()
+                RuleImport.importText(this, text, importScope).summary()
             }
             reload()
         }
@@ -86,8 +93,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 BackHandler(enabled = screen != Screen.HOME) {
-                    screen = Screen.HOME
-                    importMessage = null
+                    if (screen == Screen.RULES_APP) {
+                        screen = Screen.RULES
+                        importMessage = null
+                    } else {
+                        screen = Screen.HOME
+                        importMessage = null
+                    }
                 }
                 when (screen) {
                     Screen.HOME -> GuardScreen(
@@ -328,7 +340,7 @@ class MainActivity : ComponentActivity() {
 
                     Screen.RULES -> RulesScreen(
                         global = rulesGlobal,
-                        rules = state.rules.filter { (it.scope == null) == rulesGlobal },
+                        allRules = state.rules,
                         apps = state.installedApps,
                         editable = canEdit(),
                         dnsLockOn = Store.bool(this, Store.DNS_LOCK),
@@ -338,6 +350,11 @@ class MainActivity : ComponentActivity() {
                         onBack = {
                             screen = Screen.HOME
                             importMessage = null
+                        },
+                        onOpenApp = { pkg ->
+                            ruleApp = pkg
+                            importMessage = null
+                            screen = Screen.RULES_APP
                         },
                         onAdd = { action, scope, pattern ->
                             val normalized = Rules.normalizePattern(pattern)
@@ -355,7 +372,10 @@ class MainActivity : ComponentActivity() {
                                 reload()
                             }
                         },
-                        onImport = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
+                        onImport = {
+                            importScope = null
+                            importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+                        },
                         onTurnOffDnsLock = {
                             if (canEdit()) {
                                 Store.setBool(this, Store.DNS_LOCK, false)
@@ -364,6 +384,41 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     )
+
+                    Screen.RULES_APP -> {
+                        val pkg = ruleApp.orEmpty()
+                        PerAppRulesScreen(
+                            appLabel = state.installedApps.firstOrNull { it.first == pkg }?.second ?: pkg,
+                            appPackage = pkg,
+                            rules = state.rules.filter { it.scope == pkg },
+                            editable = canEdit(),
+                            importResult = importMessage,
+                            onBack = {
+                                screen = Screen.RULES
+                                importMessage = null
+                            },
+                            onAdd = { action, pattern ->
+                                val normalized = Rules.normalizePattern(pattern)
+                                if (normalized == null || !canEdit() || pkg.isEmpty()) {
+                                    false
+                                } else {
+                                    Rules.add(this, Rule(action, pkg, normalized))
+                                    reload()
+                                    true
+                                }
+                            },
+                            onDelete = { rule ->
+                                if (canEdit()) {
+                                    Rules.remove(this, rule)
+                                    reload()
+                                }
+                            },
+                            onImport = {
+                                importScope = pkg
+                                importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+                            },
+                        )
+                    }
 
                     Screen.LOG -> {
                         tick

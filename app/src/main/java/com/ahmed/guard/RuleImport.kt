@@ -37,10 +37,14 @@ object RuleImport {
         return patterns to rejected
     }
 
-    fun importText(ctx: Context, text: String): Result {
+    /**
+     * scope null imports for every app; a package name fills that one app's list.
+     * Imported entries are always Block: the file format has no action column.
+     */
+    fun importText(ctx: Context, text: String, scope: String? = null): Result {
         val (patterns, rejected) = parse(text)
-        var read = patterns.size + rejected
-        val rules = patterns.distinct().map { Rule(Action.BLOCK, null, it) }
+        val read = patterns.size + rejected
+        val rules = patterns.distinct().map { Rule(Action.BLOCK, scope, it) }
         val duplicates = rules.size - Rules.addAll(ctx, rules)
         return Result(read, rules.size - duplicates, duplicates, rejected)
     }
