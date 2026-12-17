@@ -200,27 +200,75 @@ object Policy {
 
     // ---------- read-back ----------
 
-    /** Whether the system really has this policy on, right now. */
-    fun enforced(ctx: Context, key: String): Boolean {
-        if (!isDeviceOwner(ctx)) return false
+    /** What the screen may claim about one switch. */
+    enum class Enforced { YES, NO, NEEDS_OWNER, NOT_GUARDS }
+
+    /**
+     * Reads the live state of one policy from the system and compares it with
+     * Guard's own switch. "Enforced" is only ever claimed when Guard's switch is
+     * on and the system confirms the policy is actually active.
+     */
+    fun stateOf(ctx: Context, key: String): Enforced {
+        if (!isDeviceOwner(ctx)) return Enforced.NEEDS_OWNER
+        val wanted = Store.bool(ctx, key)
+        val live = try {
+            liveEnforced(ctx, key)
+        } catch (e: Exception) {
+            fail(key, e)
+            false
+        }
+        return when {
+            wanted && live -> Enforced.YES
+            !wanted && live -> Enforced.NOT_GUARDS
+            else -> Enforced.NO
+        }
+    }
+
+    /** The system's own answer for this policy, with no reference to our switch. */
+    private fun liveEnforced(ctx: Context, key: String): Boolean {
         val dpm = dpm(ctx)
         val admin = admin(ctx)
         val um = ctx.getSystemService(UserManager::class.java)
-        return try {
-            when (key) {
-                Store.VPN_LOCK -> dpm.getAlwaysOnVpnPackage(admin) == Store.vpnPackage(ctx) &&
-                    !dpm.isAlwaysOnVpnLockdownEnabled(admin) &&
-                    um.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
-                Store.DNS_LOCK -> dpm.getGlobalPrivateDnsMode(admin) ==
-                    DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
-                    dpm.getGlobalPrivateDnsHost(admin) == Store.dnsHost(ctx) &&
-                    um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
-                else -> um.hasUserRestriction(userRestrictionFor(key))
+        return when (key) {
+            Store.VPN_LOCK -> dpm.getAlwaysOnVpnPackage(admin) == Store.vpnPackage(ctx) &&
+                !dpm.isAlwaysOnVpnLockdownEnabled(admin) &&
+                um.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
+            Store.DNS_LOCK -> dpm.getGlobalPrivateDnsMode(admin) ==
+                DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
+                dpm.getGlobalPrivateDnsHost(admin) == Store.dnsHost(ctx) &&
+                um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+            // Not a device-policy restriction: the real test is whether the filter runs.
+            Store.DNS_FILTER -> DnsVpnService.running
+            // The store switch works by hiding the store apps.
+            Store.BLOCK_STORE -> {
+                val stores = Store.storePackages(ctx)
+                stores.isNotEmpty() && stores.all {
+                    runCatching { dpm.isApplicationHidden(admin, it) }.getOrDefault(false)
+                }
             }
-        } catch (e: Exception) {
-            false
+            // The uninstall switch is per-app under the hood, so test a real app.
+            Store.BLOCK_ALL_UNINSTALL -> {
+                val sample = runCatching {
+                    ctx.packageManager.getInstalledApplications(0)
+                        .firstOrNull {
+                            (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 &&
+                                it.packageName != ctx.packageName
+                        }?.packageName
+                }.getOrNull()
+                sample != null && runCatching { dpm.isUninstallBlocked(admin, sample) }.getOrDefault(false)
+            }
+            // A watcher: the receiver that does the work ships in the manifest.
+            Store.AUTO_REMOVE_NEW -> true
+            Store.HIDE_BLOCKED -> {
+                val blocked = Store.blockedApps(ctx)
+                blocked.isEmpty() || blocked.all {
+                    runCatching { dpm.isApplicationHidden(admin, it) }.getOrDefault(false)
+                }
+            }
+            else -> um.hasUserRestriction(userRestrictionFor(key))
         }
     }
+
 
     private fun userRestrictionFor(key: String): String = when (key) {
         Store.BLOCK_SIDELOAD -> UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES

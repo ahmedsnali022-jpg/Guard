@@ -96,7 +96,7 @@ data class GuardState(
     val owner: Boolean = false,
     val component: String = "",
     val values: Map<String, Boolean> = emptyMap(),
-    val enforced: Map<String, Boolean> = emptyMap(),
+    val enforced: Map<String, Policy.Enforced> = emptyMap(),
     val domains: List<String> = emptyList(),
     val protectedApps: Set<String> = emptySet(),
     val lockUntil: Long = 0L,
@@ -196,7 +196,7 @@ fun loadState(ctx: Context): GuardState {
         owner = Policy.isDeviceOwner(ctx),
         component = Policy.adminComponent(ctx),
         values = SWITCHES.associate { it.key to Store.bool(ctx, it.key) },
-        enforced = SWITCHES.associate { it.key to Policy.enforced(ctx, it.key) },
+        enforced = SWITCHES.associate { it.key to Policy.stateOf(ctx, it.key) },
         domains = Store.domains(ctx).sorted(),
         protectedApps = Store.protectedApps(ctx),
         lockUntil = Store.lockUntil(ctx),
@@ -529,7 +529,7 @@ private fun SwitchCard(
     onToggle: (String, Boolean) -> Unit,
 ) {
     val value = state.values[row.key] == true
-    val enforced = state.enforced[row.key] == true
+    val enforced = state.enforced[row.key] ?: Policy.Enforced.NO
     val desc = row.descRes
     var showInfo by remember { mutableStateOf(false) }
     Column {
@@ -545,16 +545,16 @@ private fun SwitchCard(
                         InfoDot { showInfo = true }
                     }
                 }
+                val (statusText, statusColor) = when (enforced) {
+                    Policy.Enforced.YES -> stringResource(R.string.enforced) to Good
+                    Policy.Enforced.NOT_GUARDS -> stringResource(R.string.enforced_elsewhere) to Accent
+                    Policy.Enforced.NEEDS_OWNER -> stringResource(R.string.not_owner) to TextDim
+                    Policy.Enforced.NO -> stringResource(R.string.not_enforced) to TextDim
+                }
                 Text(
-                    stringResource(
-                        when {
-                            !state.owner -> R.string.not_owner
-                            enforced -> R.string.enforced
-                            else -> R.string.not_enforced
-                        }
-                    ),
+                    statusText,
                     color = androidx.compose.animation.animateColorAsState(
-                        targetValue = if (enforced) Good else TextDim,
+                        targetValue = statusColor,
                         label = "switchState",
                     ).value,
                     fontSize = 13.sp,
