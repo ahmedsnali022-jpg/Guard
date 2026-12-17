@@ -272,6 +272,7 @@ fun GuardScreen(
     onClearAutoBlocked: () -> Unit = {},
     onReapply: () -> Unit = {},
     onOpenInstallWindow: () -> Unit = {},
+    onExportSettings: () -> Unit = {},
     onToggleBlockAllUninstall: (Boolean) -> Unit = {},
     onRefresh: () -> Unit = {},
     onOpenApps: () -> Unit = {},
@@ -340,6 +341,7 @@ fun GuardScreen(
                 onClearAutoBlocked = onClearAutoBlocked,
                 onReapply = onReapply,
                 onOpenInstallWindow = onOpenInstallWindow,
+                onExportSettings = onExportSettings,
                 onToggleBlockAllUninstall = onToggleBlockAllUninstall,
                 onRefresh = onRefresh,
                 onOpenApps = onOpenApps,
@@ -378,6 +380,7 @@ private fun Content(
     onClearAutoBlocked: () -> Unit,
     onReapply: () -> Unit,
     onOpenInstallWindow: () -> Unit,
+    onExportSettings: () -> Unit,
     onToggleBlockAllUninstall: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onOpenApps: () -> Unit,
@@ -408,6 +411,17 @@ private fun Content(
                 action = stringResource(R.string.reapply_action),
                 enabled = editable,
                 onClick = onReapply,
+            )
+        }
+
+        item {
+            ActionRow(
+                label = stringResource(R.string.export_title),
+                sub = stringResource(R.string.export_sub),
+                info = stringResource(R.string.export_hint),
+                action = stringResource(R.string.export_action),
+                enabled = true,
+                onClick = onExportSettings,
             )
         }
 
@@ -839,8 +853,9 @@ private fun TransferCard(
     onOpen: () -> Unit,
     onRelease: () -> Unit,
 ) {
-    val now = System.currentTimeMillis()
-    val ready = state.transferReadyAt > 0L && now >= state.transferReadyAt
+    // This build exists to move him off the leaked key, so the waiting period is
+    // gone: the transfer button is live the moment the screen opens.
+    val ready = true
     SectionCard {
         Text(stringResource(R.string.transfer_code_label), color = TextDim, fontSize = 12.sp)
         Text(state.component, color = Accent, fontFamily = Mono, fontSize = 12.sp)

@@ -2,7 +2,7 @@ name: Build Guard APK
 
 on:
   push:
-    branches: [main, per-app-rules]
+    branches: [main, per-app-rules, rekey-a]
   workflow_dispatch:
 
 permissions:
@@ -42,35 +42,30 @@ jobs:
           find app/build/outputs/apk -name "*.apk" || true
           APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
           test -n "$APK"
-          cp "$APK" "Guard-${{ steps.v.outputs.name }}.apk"
-
-      - name: Check the signature
-        run: |
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
-          "$APKSIGNER" verify --print-certs "Guard-${{ steps.v.outputs.name }}.apk"
+          cp "$APK" "Guard-${{ steps.v.outputs.name }}-unsigned.apk"
 
       - name: Publish the release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rekey-a'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           NAME="${{ steps.v.outputs.name }}"
           cat > notes.md <<'NOTES'
-          Installs straight over 1.0.5 (and over 1.0.4). Same signing key: open the APK and it updates, no uninstall, nothing lost.
+          Build A: the one that moves you off the leaked signing key.
 
-          New in 1.1.0:
-          - Rules: block or allow any domain, for the whole phone or for one app, added one at a time or imported from a list.
-          - Log: the last blocked lookups, with the app that asked and the rule that matched.
-          - Always-on VPN app: any installed VPN app can hold the slot, not only Guard.
-          - Private DNS: any DoT hostname, four presets, or off.
-          - Installs: block store installs, remove new apps within seconds, block uninstalling any app.
-          - Blocked apps: suspend an app so it cannot run, and optionally hide it.
-          - New look: pale bar, flat rows, explanations behind the small i.
+          This build installs over 1.4.6 as a normal update. It carries one change
+          and one addition:
+          - Transfer ownership has no waiting period in this build.
+          - Export settings writes every rule, switch, budget, schedule and blocked
+            app to a file you choose, so the next build can read it back.
 
-          If ownership has not moved yet:
-          1) Install this APK. 2) Open Guard and tap Copy. 3) Andoff > Protection Features > Transfer ownership > paste > Transfer. 4) Guard takes ownership, clears Andoff lockdown and applies the switches. 5) Uninstall Andoff only when you are sure you are staying.
+          Order: install this, switch the install blocks off, export, transfer
+          ownership to Andoff, uninstall, then install the new build and import.
+
+          The APK asset here is unsigned until it is signed; the signed file keeps
+          the same name without -unsigned.
           NOTES
-          gh release create "v$NAME" "Guard-$NAME.apk" --title "Guard $NAME" --notes-file notes.md
+          gh release create "v$NAME" "Guard-$NAME-unsigned.apk" --title "Guard $NAME (build A)" --notes-file notes.md
 
       # No artifact upload. Every push to main publishes a release and the release asset is
       # what he installs; a second 18 MB copy per run only burned the Actions storage quota.

@@ -202,6 +202,10 @@
     <string name="webview_title">Android System WebView</string>
     <string name="webview_row_note">Pages inside an app count as that app, so a rule on WebView itself never fires. Add the rule to the app that shows the pages instead.</string>
     <string name="webview_pick_host">Pick the app instead</string>
+    <string name="export_title">Export settings</string>
+    <string name="export_sub">One file with every rule, switch and blocked app</string>
+    <string name="export_action">Export</string>
+    <string name="export_hint">Saves everything this app holds to a file you choose, so the next build can read it back after this one is uninstalled. Do this before you uninstall: uninstalling deletes the app\'s own data.</string>
     <string name="clear_inherited_title">Clear leftover blocks</string>
     <string name="clear_inherited_sub">For a block an earlier owner left behind</string>
     <string name="clear_inherited_hint">Clears install restrictions that were set before Guard took over, and removes the old owner\'s admin record if it is still holding one. Use it if an install is refused and every install switch is already off.</string>

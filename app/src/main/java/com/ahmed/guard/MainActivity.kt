@@ -77,6 +77,17 @@ class MainActivity : ComponentActivity() {
             reload()
         }
 
+    private val exportLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri == null) return@registerForActivityResult
+            val text = SettingsTransfer.export(this)
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+            }.isSuccess
+            importMessage = if (ok) "Settings saved" else "Could not save the file"
+            reload()
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // loadState needs an attached context, so it cannot run in a field initializer.
@@ -259,6 +270,13 @@ class MainActivity : ComponentActivity() {
                                 Policy.apply(this)
                                 reload()
                             }
+                        },
+                        onExportSettings = {
+                            exportLauncher.launch(
+                                "guard-settings-" +
+                                    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) +
+                                    ".json"
+                            )
                         },
                         onOpenInstallWindow = {
                             if (canEdit()) {
@@ -509,7 +527,6 @@ class MainActivity : ComponentActivity() {
 
     private fun transferTo(component: String) {
         if (!Policy.isDeviceOwner(this)) return
-        if (System.currentTimeMillis() < Store.transferReadyAt(this)) return
         val target = ComponentName.unflattenFromString(component) ?: return
         try {
             Policy.dpm(this).transferOwnership(Policy.admin(this), target, null)
@@ -522,7 +539,6 @@ class MainActivity : ComponentActivity() {
 
     private fun release() {
         if (!Policy.isDeviceOwner(this)) return
-        if (System.currentTimeMillis() < Store.transferReadyAt(this)) return
         try {
             val dpm = Policy.dpm(this)
             val admin = Policy.admin(this)
