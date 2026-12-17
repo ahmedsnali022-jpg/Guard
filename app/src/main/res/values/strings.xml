@@ -31,7 +31,7 @@
     <string name="sw_block_clock_desc">Includes switching automatic time off.</string>
     <string name="sw_block_tethering">Block hotspot and tethering</string>
     <string name="sw_block_apps_control">Block clearing or force-stopping apps</string>
-    <string name="sw_block_apps_control_desc">Stops another app\'s data being wiped or its permissions revoked.</string>
+    <string name="sw_block_apps_control_desc">Stops another app\'s data being wiped or its permissions changed from Settings. Separately, a Protected app keeps every dangerous permission it already holds: that grant becomes policy-owned and Settings shows it as managed. A permission the app has never been granted is not invented, and a newly requested one still asks once.</string>
 
     <string name="enforced">Enforced</string>
     <string name="not_enforced">Not enforced</string>

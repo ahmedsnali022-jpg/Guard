@@ -176,6 +176,15 @@ object Store {
     }
 
     private const val KEY_STORES = "known_stores"
+    private const val KEY_PINNED_PERMS = "pinned_perms"
+
+    /** Permissions Guard has pinned for protected apps: "package|permission". */
+    fun pinnedPerms(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_PINNED_PERMS, null)?.toSet() ?: emptySet()
+
+    fun setPinnedPerms(ctx: Context, values: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_PINNED_PERMS, HashSet(values)).commit()
+    }
 
     /** Store packages we have hidden before, so they can be found again while hidden. */
     fun knownStores(ctx: Context): List<String> {

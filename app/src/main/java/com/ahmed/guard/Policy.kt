@@ -196,7 +196,11 @@ object Policy {
             }.start()
         }
 
-        // 7. Guard can never be uninstalled, and neither can the chosen apps.
+        // 7. Protected apps keep their permissions: every dangerous permission they
+        // already hold becomes policy-owned, so Settings cannot take it away.
+        runCatching { pinPermissions(ctx, dpm, admin) }.onFailure { fail("Permissions", it) }
+
+        // 8. Guard can never be uninstalled, and neither can the chosen apps.
         runCatching { dpm.setUninstallBlocked(admin, pkg, true) }.onFailure { fail("Uninstall", it) }
         for (protected in Store.protectedApps(ctx)) {
             runCatching { dpm.setUninstallBlocked(admin, protected, true) }.onFailure { fail(protected, it) }
@@ -244,6 +248,19 @@ object Policy {
         }
         runCatching { dpm.setGlobalPrivateDnsModeOpportunistic(admin) }.onFailure { fail("Private DNS", it) }
         runCatching { BlockEngine.releaseAll(ctx) }.onFailure { fail("Suspended apps", it) }
+        for (entry in Store.pinnedPerms(ctx)) {
+            val cut = entry.indexOf('|')
+            if (cut <= 0) continue
+            runCatching {
+                dpm.setPermissionGrantState(
+                    admin,
+                    entry.substring(0, cut),
+                    entry.substring(cut + 1),
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT,
+                )
+            }
+        }
+        Store.setPinnedPerms(ctx, emptySet())
         for (store in Store.knownStores(ctx)) {
             runCatching { dpm.setApplicationHidden(admin, store, false) }.onFailure { fail(store, it) }
             runCatching { dpm.setPackagesSuspended(admin, arrayOf(store), false) }.onFailure { fail(store, it) }
@@ -295,6 +312,57 @@ object Policy {
     private fun takeOver(dpm: DevicePolicyManager, admin: ComponentName, key: String) {
         runCatching { dpm.addUserRestriction(admin, key) }
         runCatching { dpm.clearUserRestriction(admin, key) }
+    }
+
+    /**
+     * Pins the runtime permissions a protected app already holds. Nothing is
+     * granted that the app did not have; removing protection hands them back to
+     * normal user control.
+     */
+    @Suppress("DEPRECATION")
+    private fun pinPermissions(ctx: Context, dpm: DevicePolicyManager, admin: ComponentName) {
+        val pm = ctx.packageManager
+        val want = HashSet<String>()
+        for (pkg in Store.protectedApps(ctx)) {
+            val info = runCatching {
+                pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_PERMISSIONS)
+            }.getOrNull() ?: continue
+            val requested = info.requestedPermissions ?: continue
+            val flags = info.requestedPermissionsFlags ?: continue
+            for (i in requested.indices) {
+                val perm = requested[i]
+                if (perm == null) continue
+                val granted = (flags[i] and android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
+                if (!granted) continue
+                val dangerous = runCatching {
+                    (pm.getPermissionInfo(perm, 0).protectionLevel and
+                        android.content.pm.PermissionInfo.PROTECTION_DANGEROUS) != 0
+                }.getOrDefault(false)
+                if (!dangerous) continue
+                runCatching {
+                    dpm.setPermissionGrantState(
+                        admin,
+                        pkg,
+                        perm,
+                        DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+                    )
+                }.onFailure { fail("$pkg $perm", it) }
+                want.add("$pkg|$perm")
+            }
+        }
+        for (entry in Store.pinnedPerms(ctx) - want) {
+            val cut = entry.indexOf('|')
+            if (cut <= 0) continue
+            runCatching {
+                dpm.setPermissionGrantState(
+                    admin,
+                    entry.substring(0, cut),
+                    entry.substring(cut + 1),
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT,
+                )
+            }
+        }
+        Store.setPinnedPerms(ctx, want)
     }
 
     private fun privateDnsError(result: Int): String = when (result) {
