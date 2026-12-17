@@ -445,7 +445,8 @@ private fun Content(
         item {
             ActionRow(
                 label = stringResource(R.string.dns_title),
-                sub = state.dns,
+                sub = state.problems.firstOrNull { it.startsWith("Private DNS") }
+                    ?: if (state.dns == "pinned") state.dnsHost else state.dns,
                 info = stringResource(R.string.dns_hint),
                 action = stringResource(R.string.change),
                 enabled = editable,
@@ -837,7 +838,12 @@ private fun AppPickerDialog(
                                 checked = selected.contains(pkg),
                                 onCheckedChange = { onToggle(pkg, it) },
                             )
-                            Text(name, fontSize = 14.sp)
+                            Text(
+                                name,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -1044,9 +1050,24 @@ private fun VpnPickerDialog(
                         Modifier.fillMaxWidth()
                             .clickable { onPick(pkg) }
                             .padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(name, color = if (pkg == current) Accent else Color.White, fontSize = 15.sp)
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                name,
+                                color = if (pkg == current) Accent else Color.White,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                pkg,
+                                color = TextDim,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
                         if (pkg == current) {
                             Text(stringResource(R.string.current), color = TextDim, fontSize = 12.sp)
                         }
@@ -1070,6 +1091,9 @@ private fun DnsDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember(current) { mutableStateOf(current) }
+    var selected by remember(current) {
+        mutableStateOf(DNS_PRESETS.firstOrNull { it.second == current }?.second)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dns_title)) },
@@ -1077,33 +1101,64 @@ private fun DnsDialog(
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = input,
-                    onValueChange = { input = it },
+                    onValueChange = {
+                        input = it
+                        selected = null
+                    },
                     singleLine = true,
                     enabled = editable,
                     label = { Text(stringResource(R.string.dns_host_label)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Text(
+                    stringResource(R.string.dns_presets),
+                    color = TextDim,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+                )
                 for ((name, host) in DNS_PRESETS) {
                     Row(
                         Modifier.fillMaxWidth()
-                            .clickable(enabled = editable) { onSet(host) }
+                            .clickable(enabled = editable) {
+                                input = host
+                                selected = host
+                            }
                             .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(name, color = Color.White, fontSize = 14.sp)
-                        Text(host, color = TextDim, fontSize = 11.sp, fontFamily = Mono)
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(name, color = Color.White, fontSize = 15.sp, maxLines = 1)
+                            Text(
+                                host,
+                                color = TextDim,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            if (selected == host) "\u25CF" else "\u25CB",
+                            color = if (selected == host) Accent else TextDim,
+                            fontSize = 16.sp,
+                        )
                     }
+                    FlatDivider()
                 }
-                Text(
-                    stringResource(R.string.dns_off_hint),
-                    color = TextDim,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                if (locked) {
+                    Text(
+                        stringResource(R.string.dns_lock_banner),
+                        color = Danger,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSet(input) }) { Text(stringResource(R.string.apply)) }
+            TextButton(
+                onClick = { onSet(input.trim()) },
+                enabled = editable && input.isNotBlank() && input.trim().lowercase() != current,
+            ) { Text(stringResource(R.string.apply)) }
         },
         dismissButton = {
             TextButton(onClick = onOff) { Text(stringResource(R.string.dns_off)) }
@@ -1142,7 +1197,13 @@ private fun UninstallPickerDialog(
                                 onCheckedChange = { onToggle(pkg, it) },
                                 enabled = !all,
                             )
-                            Text(name, fontSize = 14.sp, color = if (all) TextDim else Color.White)
+                            Text(
+                                name,
+                                fontSize = 14.sp,
+                                color = if (all) TextDim else Color.White,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
