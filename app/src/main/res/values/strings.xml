@@ -100,6 +100,8 @@
     <string name="allow">Allow</string>
     <string name="delete">Delete</string>
     <string name="import_file">Import file</string>
+    <string name="import_as">Import as</string>
+    <string name="import_as_hint">Choose first, then pick the file. Every entry the file holds comes in as the one you choose.</string>
     <string name="rule_invalid">That is not a usable pattern.</string>
     <string name="no_rules">No rules yet.</string>
     <string name="attribution">Attribution</string>

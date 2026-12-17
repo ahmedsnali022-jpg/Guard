@@ -53,6 +53,9 @@ class MainActivity : ComponentActivity() {
     /** Where the next imported file's entries go: null means every app. */
     private var importScope: String? = null
 
+    /** What the next imported file's entries become: he chooses before picking. */
+    private var importAction: Action = Action.BLOCK
+
     private var showNewAppAction by mutableStateOf(false)
     private var screen by mutableStateOf(Screen.HOME)
     private var importMessage by mutableStateOf<String?>(null)
@@ -69,7 +72,7 @@ class MainActivity : ComponentActivity() {
             importMessage = if (text == null) {
                 "Could not read that file"
             } else {
-                RuleImport.importText(this, text, importScope).summary()
+                RuleImport.importText(this, text, importScope, importAction).summary()
             }
             reload()
         }
@@ -372,8 +375,9 @@ class MainActivity : ComponentActivity() {
                                 reload()
                             }
                         },
-                        onImport = {
+                        onImport = { action ->
                             importScope = null
+                            importAction = action
                             importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                         },
                         onTurnOffDnsLock = {
@@ -413,8 +417,9 @@ class MainActivity : ComponentActivity() {
                                     reload()
                                 }
                             },
-                            onImport = {
+                            onImport = { action ->
                                 importScope = pkg
+                                importAction = action
                                 importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                             },
                         )

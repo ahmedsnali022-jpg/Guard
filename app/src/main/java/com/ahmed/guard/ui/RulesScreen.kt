@@ -58,13 +58,14 @@ fun RulesScreen(
     onOpenApp: (String) -> Unit,
     onAdd: (Action, String?, String) -> Boolean,
     onDelete: (Rule) -> Unit,
-    onImport: () -> Unit,
+    onImport: (Action) -> Unit,
     onTurnOffDnsLock: () -> Unit,
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
+    var importAsk by remember { mutableStateOf(false) }
 
     val perApp = allRules.filter { it.scope != null }.groupBy { it.scope!! }
     val rules = allRules.filter { it.scope == null }
@@ -111,7 +112,7 @@ fun RulesScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SmallButton(stringResource(R.string.add_rule), { showAdd = true }, editable)
-                        SmallButton(stringResource(R.string.import_file), onImport, editable)
+                        SmallButton(stringResource(R.string.import_file), { importAsk = true }, editable)
                     }
                 }
             } else {
@@ -235,6 +236,16 @@ fun RulesScreen(
         )
     }
 
+    if (importAsk) {
+        ImportModeDialog(
+            onDismiss = { importAsk = false },
+            onPick = { action ->
+                importAsk = false
+                onImport(action)
+            },
+        )
+    }
+
     if (picking) {
         AppPicker(
             apps = apps,
@@ -261,11 +272,12 @@ fun PerAppRulesScreen(
     onBack: () -> Unit,
     onAdd: (Action, String) -> Boolean,
     onDelete: (Rule) -> Unit,
-    onImport: () -> Unit,
+    onImport: (Action) -> Unit,
 ) {
     var pattern by remember { mutableStateOf("") }
     var action by remember { mutableStateOf(Action.BLOCK) }
     var invalid by remember { mutableStateOf(false) }
+    var importAsk by remember { mutableStateOf(false) }
 
     Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -361,7 +373,7 @@ fun PerAppRulesScreen(
                         )
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                        SmallButton(stringResource(R.string.import_file), onImport, editable)
+                        SmallButton(stringResource(R.string.import_file), { importAsk = true }, editable)
                     }
                 }
                 FlatDivider()
@@ -370,6 +382,40 @@ fun PerAppRulesScreen(
             item { Spacer(Modifier.height(28.dp)) }
         }
     }
+
+    if (importAsk) {
+        ImportModeDialog(
+            onDismiss = { importAsk = false },
+            onPick = { chosen ->
+                importAsk = false
+                onImport(chosen)
+            },
+        )
+    }
+}
+
+/** Chooses Blocked or Allowed before the file is picked. Nothing is preselected. */
+@Composable
+private fun ImportModeDialog(onDismiss: () -> Unit, onPick: (Action) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.import_as)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.import_as_hint), color = TextDim, fontSize = 13.sp)
+                Row(
+                    Modifier.padding(top = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ChoiceChip(stringResource(R.string.blocked_verdict), false) { onPick(Action.BLOCK) }
+                    ChoiceChip(stringResource(R.string.allowed_verdict), false) { onPick(Action.ALLOW) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
+    )
 }
 
 /** WebView is listed honestly: its traffic belongs to the app that hosts it. */
