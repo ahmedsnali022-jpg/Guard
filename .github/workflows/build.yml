@@ -25,37 +25,51 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
+      - name: Read the version
+        id: v
+        run: |
+          NAME=$(grep '^versionName=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          CODE=$(grep '^versionCode=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          test -n "$NAME" && test -n "$CODE"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+
       - name: Build signed release APK
-        run: >
-          ./gradlew assembleRelease
-          -PguardVersionCode=${{ github.run_number }}
-          -PguardVersionName=1.0.${{ github.run_number }}
+        run: ./gradlew assembleRelease
 
       - name: Name the APK
         run: |
           find app/build/outputs/apk -name "*.apk" || true
           APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
           test -n "$APK"
-          cp "$APK" "Guard-1.0.${{ github.run_number }}.apk"
+          cp "$APK" "Guard-${{ steps.v.outputs.name }}.apk"
 
       - name: Check the signature
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
-          "$APKSIGNER" verify --print-certs "Guard-1.0.${{ github.run_number }}.apk"
+          "$APKSIGNER" verify --print-certs "Guard-${{ steps.v.outputs.name }}.apk"
 
       - name: Publish the release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v1.0.${{ github.run_number }}" \
-            "Guard-1.0.${{ github.run_number }}.apk" \
-            --title "Guard 1.0.${{ github.run_number }}" \
-            --notes "Guard for Ahmed. 1) Install this APK. 2) Open Guard and tap Copy. 3) Andoff > Protection Features > Transfer ownership > paste > Transfer. 4) Guard takes ownership, clears Andoff lockdown, and enforces every switch. 5) Uninstall Andoff."
+          NAME="${{ steps.v.outputs.name }}"
+          cat > notes.md <<'NOTES'
+          Installs straight over 1.0.4. Same signing key, so just open the APK and it updates; no uninstall, no data loss.
+
+          What changed in this build:
+          - Fixed the crash on launch. 1.0.4 stopped before drawing anything; the screen is now created before it reads settings.
+          - If Guard ever crashes again it writes the error to its own storage and shows it on the next open, with a Copy button.
+
+          First run, if ownership has not moved yet:
+          1) Install this APK. 2) Open Guard and tap Copy. 3) Andoff > Protection Features > Transfer ownership > paste > Transfer. 4) Guard takes ownership, clears Andoff lockdown, and applies every switch. 5) Uninstall Andoff only when you are sure you are staying.
+          NOTES
+          gh release create "v$NAME" "Guard-$NAME.apk" --title "Guard $NAME" --notes-file notes.md
 
       - name: Keep the APK as a build artifact too
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Guard-1.0.${{ github.run_number }}
+          name: Guard-${{ steps.v.outputs.name }}
           path: Guard-*.apk
