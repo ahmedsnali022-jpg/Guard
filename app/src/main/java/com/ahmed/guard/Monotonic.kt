@@ -14,11 +14,18 @@ object Monotonic {
     /** Boot base = wall time minus elapsed time at the moment we wrote. */
     private fun bootBase(): Long = System.currentTimeMillis() - SystemClock.elapsedRealtime()
 
+    /** Exact reboot detection: BOOT_COUNT changes on every boot. */
+    private fun bootCount(ctx: Context): Int = runCatching {
+        android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT)
+    }.getOrDefault(-1)
+
     fun set(ctx: Context, key: String, durationMs: Long) {
         val p = Store.prefs(ctx).edit()
         p.putLong("${key}_mono", SystemClock.elapsedRealtime() + durationMs)
         p.putLong("${key}_boot", bootBase())
         p.putLong("${key}_wall", System.currentTimeMillis() + durationMs)
+        p.putLong("${key}_left", durationMs)
+        p.putInt("${key}_bootcount", bootCount(ctx))
         p.commit()
     }
 
@@ -27,6 +34,8 @@ object Monotonic {
             .remove("${key}_mono")
             .remove("${key}_boot")
             .remove("${key}_wall")
+            .remove("${key}_left")
+            .remove("${key}_bootcount")
             .commit()
     }
 
@@ -42,13 +51,28 @@ object Monotonic {
         val boot = p.getLong("${key}_boot", 0L)
         val wall = p.getLong("${key}_wall", 0L)
         if (mono <= 0L) return 0L
-        val sameBoot = kotlin.math.abs(bootBase() - boot) <= TOLERANCE_MS
-        val left = if (sameBoot) {
+        val sameBootCount = p.getInt("${key}_bootcount", -1) == bootCount(ctx)
+        val sameBootTime = kotlin.math.abs(bootBase() - boot) <= TOLERANCE_MS
+        val left = if (sameBootCount && sameBootTime) {
+            // Normal case: pure elapsed time, so the date cannot move it.
             mono - SystemClock.elapsedRealtime()
         } else {
-            wall - System.currentTimeMillis()
+            // A reboot. The elapsed clock is gone, so fall back to the last
+            // remaining time we recorded, never to the wall deadline: a date
+            // change plus a reboot cannot extend the timer.
+            minOf(p.getLong("${key}_left", 0L), (wall - System.currentTimeMillis()).coerceAtLeast(0L))
         }
-        return if (left > 0) left else 0L
+        val clamped = if (left > 0) left else 0L
+        if (clamped > 0L) {
+            // Re-anchor so the next read is monotonic again.
+            Store.prefs(ctx).edit()
+                .putLong("${key}_mono", SystemClock.elapsedRealtime() + clamped)
+                .putLong("${key}_boot", bootBase())
+                .putLong("${key}_left", clamped)
+                .putInt("${key}_bootcount", bootCount(ctx))
+                .commit()
+        }
+        return clamped
     }
 
     /** The wall-clock deadline, for display only. */

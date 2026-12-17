@@ -12,7 +12,7 @@ object Pin {
     private const val KEY_HASH = "pin_hash"
     private const val KEY_SALT = "pin_salt"
     private const val KEY_FAILS = "pin_fails"
-    private const val KEY_WAIT_UNTIL = "pin_wait_until"
+    private const val KEY_WAIT = "pin_wait"
 
     private const val MAX_FAILS = 5
     private const val WAIT_MINUTES = 5
@@ -33,7 +33,7 @@ object Pin {
             .putString(KEY_SALT, encode(salt))
             .putString(KEY_HASH, encode(derive(pin, salt)))
             .putInt(KEY_FAILS, 0)
-            .putLong(KEY_WAIT_UNTIL, 0L)
+
             .commit()
     }
 
@@ -42,10 +42,9 @@ object Pin {
         val salt = p.getString(KEY_SALT, null)?.let { decode(it) } ?: return Result.NotSet
         val hash = p.getString(KEY_HASH, null)?.let { decode(it) } ?: return Result.NotSet
 
-        val now = System.currentTimeMillis()
-        val waitUntil = p.getLong(KEY_WAIT_UNTIL, 0L)
-        if (now < waitUntil) {
-            return Result.Wait(((waitUntil - now) / 60_000L + 1).toInt())
+        val waitLeft = Monotonic.remaining(ctx, KEY_WAIT)
+        if (waitLeft > 0) {
+            return Result.Wait(((waitLeft / 60_000L) + 1).toInt())
         }
 
         if (MessageDigest.isEqual(derive(pin, salt), hash)) {
@@ -55,10 +54,8 @@ object Pin {
 
         val fails = p.getInt(KEY_FAILS, 0) + 1
         return if (fails >= MAX_FAILS) {
-            p.edit()
-                .putInt(KEY_FAILS, 0)
-                .putLong(KEY_WAIT_UNTIL, now + WAIT_MINUTES * 60_000L)
-                .commit()
+            p.edit().putInt(KEY_FAILS, 0).commit()
+            Monotonic.set(ctx, KEY_WAIT, WAIT_MINUTES * 60_000L)
             Result.Wait(WAIT_MINUTES)
         } else {
             p.edit().putInt(KEY_FAILS, fails).commit()

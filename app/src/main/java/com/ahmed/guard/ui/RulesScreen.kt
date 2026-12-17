@@ -363,49 +363,74 @@ fun LogScreen(
     onClear: () -> Unit,
 ) {
     Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 18.dp),
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.log_title), color = TextMain, fontSize = 20.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        stringResource(R.string.log_title),
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SmallButton(stringResource(R.string.clear), onClear)
                         SmallButton(stringResource(R.string.back), onBack)
                     }
                 }
+                FlatDivider()
             }
             item {
-                KeyValueRow(stringResource(R.string.blocked_count), blocked.toString(), Danger)
-                KeyValueRow(stringResource(R.string.allowed_count), allowed.toString(), Good)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                    KeyValueRow(stringResource(R.string.blocked_count), blocked.toString(), Danger)
+                    KeyValueRow(stringResource(R.string.allowed_count), allowed.toString(), Good)
+                }
+                FlatDivider()
             }
             if (entries.isEmpty()) {
-                item { Text(stringResource(R.string.log_empty), color = TextDim, fontSize = 12.sp) }
-            }
-            items(entries) { entry ->
-                SectionCard {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(entry.host, color = TextMain, fontFamily = Mono, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        Text(entry.time, color = TextDim, fontFamily = Mono, fontSize = 11.sp)
-                    }
+                item {
                     Text(
-                        "${entry.app}  ·  ${entry.layer}${entry.pattern?.let { " ($it)" } ?: ""}",
+                        stringResource(R.string.log_empty),
                         color = TextDim,
-                        fontSize = 11.sp,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
                     )
                 }
             }
-            item { Text("", fontSize = 1.sp, modifier = Modifier.padding(bottom = 24.dp)) }
+            items(entries) { entry ->
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                entry.host,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "${entry.app}  ·  ${entry.layer}${entry.pattern?.let { " ($it)" } ?: ""}",
+                                color = TextDim,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(entry.time, color = TextDim, fontSize = 12.sp)
+                    }
+                    FlatDivider()
+                }
+            }
+            item { Spacer(Modifier.height(28.dp)) }
         }
     }
 }
 
 /** Log entry flattened for the UI. */
+data class LogEntryView(val host: String, val app: String, val layer: String, val pattern: String?, val time: String)
