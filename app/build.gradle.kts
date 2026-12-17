@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -22,11 +23,11 @@ val guardVersionName = (project.findProperty("guardVersionName") as String?)
 // may use keystore/keystore.properties, which is git-ignored.
 val keystoreProps = Properties().apply {
     val envPath = System.getenv("GUARD_KEYSTORE_PROPS")
-    val file = if (envPath != null) java.io.File(envPath) else rootProject.file("keystore/keystore.properties")
+    val file = if (envPath != null) File(envPath) else rootProject.file("keystore/keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
 val signingStore: java.io.File? = keystoreProps.getProperty("storeFile")?.let {
-    val f = java.io.File(it)
+    val f = File(it)
     if (f.isAbsolute) f else rootProject.file(it)
 }
 
