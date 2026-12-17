@@ -151,21 +151,9 @@ object Policy {
             }
         }.onFailure { fail("Stores", it) }
 
-        // 5. Apps blocked entirely: suspended, and hidden when asked.
-        runCatching {
-            val blocked = Store.blockedApps(ctx)
-            val hide = Store.bool(ctx, Store.HIDE_BLOCKED, false)
-            if (blocked.isNotEmpty()) {
-                dpm.setPackagesSuspended(admin, blocked.toTypedArray(), true)
-                for (p in blocked) runCatching { dpm.setApplicationHidden(admin, p, hide) }
-            }
-            val release = Store.suspendedBefore(ctx) - blocked
-            if (release.isNotEmpty()) {
-                runCatching { dpm.setPackagesSuspended(admin, release.toTypedArray(), false) }
-                for (p in release) runCatching { dpm.setApplicationHidden(admin, p, false) }
-            }
-            Store.setSuspendedBefore(ctx, blocked)
-        }.onFailure { fail("Blocked apps", it) }
+        // 5. Apps blocked right now: the manual list plus every rule that is
+        // active at this minute. One engine owns the decision.
+        runCatching { BlockEngine.reconcile(ctx) }.onFailure { fail("Blocked apps", it) }
 
         // 6. Uninstall block over every installed app. The walk is slow, so it runs
         // off the main thread and only when the switch has actually changed.

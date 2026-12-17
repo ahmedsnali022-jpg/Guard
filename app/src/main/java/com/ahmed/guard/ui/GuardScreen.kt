@@ -53,7 +53,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ahmed.guard.AppRule
+import com.ahmed.guard.AppRules
 import com.ahmed.guard.Attribution
+import com.ahmed.guard.BlockEngine
 import com.ahmed.guard.Rules
 import com.ahmed.guard.DnsVpnService
 import com.ahmed.guard.Pin
@@ -118,6 +121,8 @@ data class GuardState(
     val problems: List<String> = emptyList(),
     val ownerReport: List<Pair<String, String>> = emptyList(),
     val installWindowUntil: Long = 0L,
+    val appRules: Map<String, AppRule> = emptyMap(),
+    val usageAllowed: Boolean = false,
     val uninstallSummary: String = "",
     val installedApps: List<Pair<String, String>> = emptyList(),
     val rules: List<Rule> = emptyList(),
@@ -223,6 +228,8 @@ fun loadState(ctx: Context): GuardState {
         problems = Policy.failures() + Policy.readErrors(),
         ownerReport = Policy.ownerReport(ctx),
         installWindowUntil = Store.installWindowUntil(ctx),
+        appRules = AppRules.all(ctx),
+        usageAllowed = BlockEngine.usageAllowed(ctx),
         uninstallSummary = Policy.uninstallSummary(ctx),
         rules = Rules.all(ctx),
         attribution = Attribution.summary(),
@@ -262,6 +269,7 @@ fun GuardScreen(
     onOpenInstallWindow: () -> Unit = {},
     onToggleBlockAllUninstall: (Boolean) -> Unit = {},
     onRefresh: () -> Unit = {},
+    onOpenApps: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -323,6 +331,7 @@ fun GuardScreen(
                 onOpenInstallWindow = onOpenInstallWindow,
                 onToggleBlockAllUninstall = onToggleBlockAllUninstall,
                 onRefresh = onRefresh,
+                onOpenApps = onOpenApps,
             )
             }
         }
@@ -354,6 +363,7 @@ private fun Content(
     onOpenInstallWindow: () -> Unit,
     onToggleBlockAllUninstall: (Boolean) -> Unit,
     onRefresh: () -> Unit,
+    onOpenApps: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -385,11 +395,14 @@ private fun Content(
         item {
             ActionRow(
                 label = stringResource(R.string.section_blocked),
-                sub = stringResource(R.string.blocked_summary, state.blockedApps.size),
+                sub = stringResource(
+                    R.string.blocked_summary,
+                    state.blockedApps.size + state.appRules.values.count { it.mode != com.ahmed.guard.BlockMode.OFF },
+                ),
                 info = stringResource(R.string.blocked_hint),
                 action = stringResource(R.string.manage),
-                enabled = editable,
-                onClick = { showBlocked = true },
+                enabled = true,
+                onClick = onOpenApps,
             )
         }
         item {

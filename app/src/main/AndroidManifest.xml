@@ -8,6 +8,10 @@
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
+    <!-- Needed only for the daily minute budgets. Granted by hand in Settings > Usage access. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <application
         android:name=".GuardApp"
@@ -68,6 +72,11 @@
         <!-- Closes the update window even if the app is never opened again. -->
         <receiver
             android:name=".WindowReceiver"
+            android:exported="false" />
+
+        <!-- Re-checks app rules when the filter is not running. -->
+        <receiver
+            android:name=".TickReceiver"
             android:exported="false" />
 
         <receiver

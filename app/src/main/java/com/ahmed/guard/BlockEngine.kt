@@ -1,0 +1,114 @@
+package com.ahmed.guard
+
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.os.Process
+import java.util.Calendar
+
+/**
+ * The one place that decides whether an app is blocked right now. The manual
+ * blocked list and the schedules both feed it, and it is the only code that
+ * suspends and releases apps.
+ */
+object BlockEngine {
+
+    fun blockedNow(ctx: Context, pkg: String, rule: AppRule, now: Long): Boolean = when (rule.mode) {
+        BlockMode.OFF -> false
+        BlockMode.ALWAYS -> true
+        BlockMode.SCHEDULE -> inWindow(rule, now)
+        BlockMode.BUDGET -> {
+            val used = usedTodayMs(ctx, pkg)
+            // Without usage access there is no honest answer, so the budget does not fire.
+            used != null && used >= rule.minutes * 60_000L
+        }
+    }
+
+    private fun inWindow(rule: AppRule, now: Long): Boolean {
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        val day = cal.get(Calendar.DAY_OF_WEEK)
+        val minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val start = rule.start
+        val end = rule.end
+        val dayOk = rule.days.isEmpty() || rule.days.contains(day)
+        if (start == end) return dayOk
+        return if (start < end) {
+            dayOk && minute >= start && minute < end
+        } else {
+            // Wraps midnight: the evening part belongs to the chosen day, the
+            // morning part belongs to the day the window started on.
+            val eveningDay = if (minute >= start) day else previousDay(day)
+            val dayMatches = rule.days.isEmpty() || rule.days.contains(eveningDay)
+            dayMatches && (minute >= start || minute < end)
+        }
+    }
+
+    private fun previousDay(day: Int): Int = if (day == Calendar.SUNDAY) Calendar.SATURDAY else day - 1
+
+    /** Foreground time today, or null when usage access has not been granted. */
+    fun usedTodayMs(ctx: Context, pkg: String): Long? {
+        if (!usageAllowed(ctx)) return null
+        val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return null
+        val start = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val stats = runCatching {
+            usm.queryAndAggregateUsageStats(start, System.currentTimeMillis())
+        }.getOrNull() ?: return null
+        return stats[pkg]?.totalTimeInForeground ?: 0L
+    }
+
+    fun usageAllowed(ctx: Context): Boolean {
+        val ops = ctx.getSystemService(AppOpsManager::class.java) ?: return false
+        val mode = runCatching {
+            ops.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                ctx.packageName,
+            )
+        }.getOrDefault(AppOpsManager.MODE_ERRORED)
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    /** Everything that should be suspended right now. */
+    fun effective(ctx: Context): Set<String> {
+        val out = HashSet(Store.blockedApps(ctx))
+        val rules = AppRules.all(ctx)
+        val now = System.currentTimeMillis()
+        for ((pkg, rule) in rules) {
+            if (rule.mode != BlockMode.OFF && blockedNow(ctx, pkg, rule, now)) out.add(pkg)
+        }
+        return out
+    }
+
+    /** Suspends what should be suspended and releases what should not be. */
+    @Synchronized
+    fun reconcile(ctx: Context) {
+        if (!Policy.isDeviceOwner(ctx)) return
+        val want = effective(ctx)
+        val before = Store.suspendedBefore(ctx)
+        val toSuspend = want - before
+        val toRelease = before - want
+        val dpm = Policy.dpm(ctx)
+        val admin = Policy.admin(ctx)
+        if (toSuspend.isNotEmpty()) {
+            runCatching { dpm.setPackagesSuspended(admin, toSuspend.toTypedArray(), true) }
+        }
+        if (toRelease.isNotEmpty()) {
+            runCatching { dpm.setPackagesSuspended(admin, toRelease.toTypedArray(), false) }
+        }
+        // Hiding follows the manual list only, never a schedule: an app that comes
+        // back at 07:00 should not have to reappear on the launcher.
+        val hide = Store.bool(ctx, Store.HIDE_BLOCKED, false)
+        for (p in want - Store.blockedApps(ctx)) {
+            runCatching { dpm.setApplicationHidden(admin, p, false) }
+        }
+        for (p in Store.blockedApps(ctx)) {
+            runCatching { dpm.setApplicationHidden(admin, p, hide) }
+        }
+        Store.setSuspendedBefore(ctx, want)
+    }
+}

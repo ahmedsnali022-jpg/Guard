@@ -8,6 +8,8 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Policy.apply(context)
+        BlockEngine.reconcile(context)
+        TickReceiver.schedule(context)
         GuardApp.startFilter(context)
     }
 }

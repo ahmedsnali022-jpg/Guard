@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ahmed.guard.ui.AppsScreen
 import com.ahmed.guard.ui.GuardScreen
 import com.ahmed.guard.ui.GuardState
 import com.ahmed.guard.ui.GuardTheme
@@ -31,7 +32,7 @@ object Session {
     var unlocked by mutableStateOf(false)
 }
 
-private enum class Screen { HOME, RULES, LOG }
+private enum class Screen { HOME, APPS, RULES, LOG }
 
 class MainActivity : ComponentActivity() {
 
@@ -194,6 +195,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onRefresh = { reload() },
+                        onOpenApps = { screen = Screen.APPS },
                         onOpenInstallWindow = {
                             if (canEdit()) {
                                 InstallWindow.open(this)
@@ -223,6 +225,34 @@ class MainActivity : ComponentActivity() {
                             CrashLog.clear(this)
                             crashText = null
                         },
+                    )
+
+                    Screen.APPS -> AppsScreen(
+                        apps = state.installedApps,
+                        rules = state.appRules,
+                        manual = state.blockedApps,
+                        editable = canEdit(),
+                        usageAllowed = state.usageAllowed,
+                        onSave = { pkg, mode, rule ->
+                            if (canEdit()) {
+                                if (mode == BlockMode.ALWAYS) {
+                                    Store.block(this, pkg)
+                                    AppRules.clear(this, pkg)
+                                } else {
+                                    Store.unblock(this, pkg)
+                                    AppRules.set(this, pkg, rule)
+                                }
+                                BlockEngine.reconcile(this)
+                                TickReceiver.schedule(this)
+                                reload()
+                            }
+                        },
+                        onOpenUsageSettings = {
+                            runCatching {
+                                startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            }
+                        },
+                        onBack = { screen = Screen.HOME },
                     )
 
                     Screen.RULES -> RulesScreen(

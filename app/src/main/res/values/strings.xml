@@ -169,4 +169,20 @@
     <string name="uninstall_all_desc">Covers every installed app, and apps installed later too.</string>
     <string name="uninstall_row_hint">Pick All apps to stop every uninstall, or tick single apps. Ticking apps is the finer choice: those apps cannot be removed, everything else can.</string>
     <string name="auto_remove_watching">Watching for new installs</string>
+    <string name="search_apps">Search apps</string>
+    <string name="usage_needed">Daily minutes need Usage access for Guard. Without it, only the hours and the always block work.</string>
+    <string name="grant">Grant</string>
+    <string name="mode_off">Off</string>
+    <string name="mode_always">Blocked completely</string>
+    <string name="mode_schedule">Blocked during chosen hours</string>
+    <string name="mode_budget">Allowed minutes per day</string>
+    <string name="mode_schedule_value">Blocked %1$s to %2$s</string>
+    <string name="mode_budget_value">%1$d minutes a day</string>
+    <string name="from">From</string>
+    <string name="to">To</string>
+    <string name="days_hint">Days</string>
+    <string name="every_day">Every day</string>
+    <string name="minutes_per_day">Minutes per day</string>
+    <string name="save">Save</string>
+    <string name="back">Back</string>
 </resources>

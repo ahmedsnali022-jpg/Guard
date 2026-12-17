@@ -54,6 +54,10 @@ class DnsVpnService : VpnService() {
     private val cm: ConnectivityManager by lazy { getSystemService(ConnectivityManager::class.java) }
 
     private val pool = Executors.newFixedThreadPool(8)
+
+    /** Re-checks app rules every minute while the filter is up, so schedules and
+     *  minute budgets fire even if no alarm is delivered. */
+    private var ticker: Thread? = null
     private val upstream = Upstream()
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -72,6 +76,23 @@ class DnsVpnService : VpnService() {
         }
         startTunnel()
         return START_STICKY
+    }
+
+    private fun startTicker() {
+        if (ticker != null) return
+        val t = Thread {
+            while (active) {
+                runCatching { BlockEngine.reconcile(this) }
+                try {
+                    Thread.sleep(60_000L)
+                } catch (e: InterruptedException) {
+                    return@Thread
+                }
+            }
+        }
+        t.isDaemon = true
+        t.start()
+        ticker = t
     }
 
     override fun onRevoke() {
@@ -124,6 +145,7 @@ class DnsVpnService : VpnService() {
             tun = pfd
             active = true
             running = true
+            startTicker()
             worker = Thread({ readLoop(pfd) }, "guard-dns").also { it.start() }
         }
     }
@@ -132,6 +154,8 @@ class DnsVpnService : VpnService() {
         synchronized(lock) {
             active = false
             running = false
+            ticker?.interrupt()
+            ticker = null
             runCatching { Store.prefs(this).unregisterOnSharedPreferenceChangeListener(prefListener) }
             worker?.interrupt()
             worker = null
