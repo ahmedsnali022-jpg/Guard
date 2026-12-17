@@ -186,6 +186,14 @@ class MainActivity : ComponentActivity() {
                                 reload()
                             }
                         },
+                        onToggleBlockAllUninstall = { on ->
+                            if (canEdit()) {
+                                Store.setBool(this, Store.BLOCK_ALL_UNINSTALL, on)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onRefresh = { reload() },
                         onOpenInstallWindow = {
                             if (canEdit()) {
                                 InstallWindow.open(this)

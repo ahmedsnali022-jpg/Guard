@@ -84,7 +84,6 @@ val SWITCHES = listOf(
     SwitchRow(Store.BLOCK_STORE, R.string.sw_block_store, R.string.sw_block_store_desc),
     SwitchRow(Store.HIDE_STORES, R.string.sw_hide_stores, R.string.sw_hide_stores_desc),
     SwitchRow(Store.AUTO_REMOVE_NEW, R.string.sw_auto_remove, R.string.sw_auto_remove_desc),
-    SwitchRow(Store.BLOCK_ALL_UNINSTALL, R.string.sw_block_uninstall_all, R.string.sw_block_uninstall_all_desc),
     SwitchRow(Store.BLOCK_USERS, R.string.sw_block_users, R.string.sw_block_users_desc),
     SwitchRow(Store.BLOCK_SAFE_MODE, R.string.sw_block_safe_mode, null),
     SwitchRow(Store.BLOCK_FACTORY_RESET, R.string.sw_block_factory_reset, null),
@@ -261,6 +260,8 @@ fun GuardScreen(
     onClearAutoBlocked: () -> Unit = {},
     onReapply: () -> Unit = {},
     onOpenInstallWindow: () -> Unit = {},
+    onToggleBlockAllUninstall: (Boolean) -> Unit = {},
+    onRefresh: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -320,6 +321,8 @@ fun GuardScreen(
                 onClearAutoBlocked = onClearAutoBlocked,
                 onReapply = onReapply,
                 onOpenInstallWindow = onOpenInstallWindow,
+                onToggleBlockAllUninstall = onToggleBlockAllUninstall,
+                onRefresh = onRefresh,
             )
             }
         }
@@ -349,11 +352,14 @@ private fun Content(
     onClearAutoBlocked: () -> Unit,
     onReapply: () -> Unit,
     onOpenInstallWindow: () -> Unit,
+    onToggleBlockAllUninstall: (Boolean) -> Unit,
+    onRefresh: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
     var showPin by remember { mutableStateOf(false) }
     var showApps by remember { mutableStateOf(false) }
+    var showUninstall by remember { mutableStateOf(false) }
     var showTransfer by remember { mutableStateOf(false) }
     var showBlocked by remember { mutableStateOf(false) }
     var showVpn by remember { mutableStateOf(false) }
@@ -396,12 +402,16 @@ private fun Content(
         }
         item {
             ActionRow(
-                label = stringResource(R.string.section_protected),
-                sub = stringResource(R.string.protected_summary, state.protectedApps.size),
-                info = stringResource(R.string.protected_hint),
+                label = stringResource(R.string.uninstall_row_title),
+                sub = when {
+                    state.values[Store.BLOCK_ALL_UNINSTALL] == true -> stringResource(R.string.uninstall_all_sub)
+                    state.protectedApps.isEmpty() -> stringResource(R.string.uninstall_none_sub)
+                    else -> stringResource(R.string.protected_summary, state.protectedApps.size)
+                },
+                info = stringResource(R.string.uninstall_row_hint),
                 action = stringResource(R.string.manage),
                 enabled = editable,
-                onClick = { showApps = true },
+                onClick = { showUninstall = true },
             )
         }
 
@@ -490,12 +500,29 @@ private fun Content(
         )
     }
 
+    if (showUninstall) {
+        UninstallPickerDialog(
+            all = state.values[Store.BLOCK_ALL_UNINSTALL] == true,
+            apps = state.installedApps,
+            selected = state.protectedApps,
+            onToggleAll = onToggleBlockAllUninstall,
+            onToggle = onToggleProtected,
+            onDismiss = {
+                showUninstall = false
+                onRefresh()
+            },
+        )
+    }
+
     if (showBlocked) {
         AppPickerDialog(
             apps = state.installedApps,
             selected = state.blockedApps,
             onToggle = onToggleBlocked,
-            onDismiss = { showBlocked = false },
+            onDismiss = {
+                showBlocked = false
+                onRefresh()
+            },
         )
     }
     if (showApps) {
@@ -503,7 +530,10 @@ private fun Content(
             apps = state.installedApps,
             selected = state.protectedApps,
             onToggle = onToggleProtected,
-            onDismiss = { showApps = false },
+            onDismiss = {
+                showApps = false
+                onRefresh()
+            },
         )
     }
 
@@ -572,7 +602,11 @@ private fun SwitchCard(
                         InfoDot { showInfo = true }
                     }
                 }
-                val (statusText, statusColor) = when (enforced) {
+                val (statusText, statusColor) = if (
+                    row.key == Store.AUTO_REMOVE_NEW && enforced == Policy.Enforced.YES
+                ) {
+                    stringResource(R.string.auto_remove_watching) to Good
+                } else when (enforced) {
                     Policy.Enforced.YES -> stringResource(R.string.enforced) to Good
                     Policy.Enforced.NOT_GUARDS -> stringResource(R.string.enforced_elsewhere) to Accent
                     Policy.Enforced.NEEDS_OWNER -> stringResource(R.string.not_owner) to TextDim
@@ -1060,6 +1094,49 @@ private fun DnsDialog(
         },
         dismissButton = {
             TextButton(onClick = onOff) { Text(stringResource(R.string.dns_off)) }
+        },
+    )
+}
+
+@Composable
+private fun UninstallPickerDialog(
+    all: Boolean,
+    apps: List<Pair<String, String>>,
+    selected: Set<String>,
+    onToggleAll: (Boolean) -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.uninstall_row_title)) },
+        text = {
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = all, onCheckedChange = onToggleAll)
+                    Text(stringResource(R.string.uninstall_all_label), fontSize = 15.sp)
+                }
+                Text(
+                    stringResource(R.string.uninstall_all_desc),
+                    color = TextDim,
+                    fontSize = 12.sp,
+                )
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(320.dp).padding(top = 8.dp)) {
+                    items(apps) { (pkg, name) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = all || selected.contains(pkg),
+                                onCheckedChange = { onToggle(pkg, it) },
+                                enabled = !all,
+                            )
+                            Text(name, fontSize = 14.sp, color = if (all) TextDim else Color.White)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) }
         },
     )
 }

@@ -162,4 +162,11 @@
     <string name="update_window_hint">Lifts Guard\'s install block for fifteen minutes so the next Guard APK can be installed, then puts it back by itself. Nothing else about the block changes.</string>
     <string name="update_window_action">Open</string>
     <string name="enforced_paused">Paused for the update window</string>
+    <string name="uninstall_row_title">Block uninstall apps</string>
+    <string name="uninstall_all_sub">All apps</string>
+    <string name="uninstall_none_sub">None</string>
+    <string name="uninstall_all_label">All apps</string>
+    <string name="uninstall_all_desc">Covers every installed app, and apps installed later too.</string>
+    <string name="uninstall_row_hint">Pick All apps to stop every uninstall, or tick single apps. Ticking apps is the finer choice: those apps cannot be removed, everything else can.</string>
+    <string name="auto_remove_watching">Watching for new installs</string>
 </resources>
