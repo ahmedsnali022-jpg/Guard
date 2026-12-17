@@ -256,7 +256,7 @@ fun GuardScreen(
     onRequestTransfer: () -> Unit,
     onTransferTo: (String) -> Unit,
     onRelease: () -> Unit,
-    onOpenRules: () -> Unit,
+    onOpenRules: (Boolean) -> Unit,
     onOpenLog: () -> Unit,
     crash: String? = null,
     onCopyCrash: () -> Unit = {},
@@ -306,7 +306,7 @@ fun GuardScreen(
             GuardTopBar(
                 title = stringResource(R.string.app_name),
                 onLog = onOpenLog,
-                onRules = onOpenRules,
+                onRules = { onOpenRules(true) },
             )
             Content(
                 modifier = Modifier.weight(1f),
@@ -353,7 +353,7 @@ private fun Content(
     onRequestTransfer: () -> Unit,
     onTransferTo: (String) -> Unit,
     onRelease: () -> Unit,
-    onOpenRules: () -> Unit,
+    onOpenRules: (Boolean) -> Unit,
     onOpenLog: () -> Unit,
     onSetVpnPackage: (String) -> Unit,
     onSetDnsHost: (String) -> Unit,
@@ -456,11 +456,20 @@ private fun Content(
         }
         item {
             ActionRow(
-                label = stringResource(R.string.rules_title),
-                sub = stringResource(R.string.rules_count, state.rules.size),
+                label = stringResource(R.string.rules_global_title),
+                sub = stringResource(R.string.rules_count, state.rules.count { it.scope == null }),
                 action = stringResource(R.string.open),
                 enabled = true,
-                onClick = onOpenRules,
+                onClick = { onOpenRules(true) },
+            )
+        }
+        item {
+            ActionRow(
+                label = stringResource(R.string.rules_app_title),
+                sub = stringResource(R.string.rules_count, state.rules.count { it.scope != null }),
+                action = stringResource(R.string.open),
+                enabled = true,
+                onClick = { onOpenRules(false) },
             )
         }
         item {
@@ -656,7 +665,7 @@ private fun SwitchCard(
 
 /** The small "i" that opens a switch explanation, so rows stay one line. */
 @Composable
-private fun InfoDot(onClick: () -> Unit) {
+fun InfoDot(onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(18.dp)
@@ -1003,7 +1012,7 @@ private fun ActionRow(
 
 /** A warning that must not be missed, so it is never behind the info dot. */
 @Composable
-private fun Banner(text: String) {
+fun Banner(text: String) {
     Column {
         Text(
             text,

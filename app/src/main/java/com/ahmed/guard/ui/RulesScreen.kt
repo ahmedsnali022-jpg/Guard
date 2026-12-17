@@ -1,6 +1,9 @@
 package com.ahmed.guard.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -32,6 +36,7 @@ import com.ahmed.guard.Rule
 
 @Composable
 fun RulesScreen(
+    global: Boolean,
     rules: List<Rule>,
     apps: List<Pair<String, String>>,
     editable: Boolean,
@@ -47,89 +52,146 @@ fun RulesScreen(
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
+    var showInfo by remember { mutableStateOf(false) }
 
-    val global = rules.filter { it.scope == null }
     val perApp = rules.filter { it.scope != null }.groupBy { it.scope!! }
 
     Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 18.dp),
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.rules_title), color = TextMain, fontSize = 20.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(if (global) R.string.rules_global_title else R.string.rules_app_title),
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        InfoDot { showInfo = true }
+                    }
                     SmallButton(stringResource(R.string.back), onBack)
                 }
+                FlatDivider()
             }
 
             if (dnsLockOn) {
+                item { Banner(stringResource(R.string.dns_lock_banner)) }
                 item {
-                    SectionCard {
-                        Text(stringResource(R.string.dns_lock_banner), color = Danger, fontSize = 13.sp)
-                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                            SmallButton(stringResource(R.string.turn_off_dns_lock), onTurnOffDnsLock, editable)
-                        }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        SmallButton(stringResource(R.string.turn_off_dns_lock), onTurnOffDnsLock, editable)
                     }
                 }
             }
 
             item {
-                SectionCard {
-                    Text(stringResource(R.string.rules_hint), color = TextDim, fontSize = 12.sp)
-                    KeyValueRow(stringResource(R.string.attribution), attribution, if (attributionOk) Good else Danger)
-                    if (!attributionOk) {
-                        Text(stringResource(R.string.attribution_unavailable), color = Danger, fontSize = 12.sp)
-                    }
-                    Text(stringResource(R.string.webview_note), color = TextDim, fontSize = 12.sp)
-                }
-            }
-
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     SmallButton(stringResource(R.string.add_rule), { showAdd = true }, editable)
                     SmallButton(stringResource(R.string.import_file), onImport, editable)
                 }
             }
 
             importResult?.let {
-                item { Text(it, color = Good, fontSize = 12.sp, fontFamily = Mono) }
+                item {
+                    Text(
+                        it,
+                        color = Good,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                }
             }
             if (invalid) {
-                item { Text(stringResource(R.string.rule_invalid), color = Danger, fontSize = 12.sp) }
-            }
-
-            item { SectionLabel(stringResource(R.string.rules_all_apps)) }
-            if (global.isEmpty()) {
-                item { Text(stringResource(R.string.no_rules), color = TextDim, fontSize = 12.sp) }
-            }
-            items(global) { rule -> RuleRow(rule, null, editable, onDelete) }
-
-            if (perApp.isNotEmpty()) {
-                item { SectionLabel(stringResource(R.string.rules_per_app)) }
-                for ((pkg, list) in perApp) {
-                    item {
-                        Text(
-                            apps.firstOrNull { it.first == pkg }?.second ?: pkg,
-                            color = TextMain,
-                            fontSize = 14.sp,
-                            fontFamily = Mono,
-                        )
-                    }
-                    items(list) { rule -> RuleRow(rule, pkg, editable, onDelete) }
+                item {
+                    Text(
+                        stringResource(R.string.rule_invalid),
+                        color = Danger,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
                 }
             }
 
-            item { Text("", fontSize = 1.sp, modifier = Modifier.padding(bottom = 24.dp)) }
+            item { SectionLabel(stringResource(if (global) R.string.rules_all_apps else R.string.rules_per_app)) }
+
+            if (rules.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(if (global) R.string.rules_global_empty else R.string.rules_app_empty),
+                        color = TextDim,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    )
+                }
+            }
+
+            if (global) {
+                items(rules) { rule -> RuleRow(rule, editable, onDelete) }
+            } else {
+                for ((pkg, list) in perApp) {
+                    item {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                            Text(
+                                apps.firstOrNull { it.first == pkg }?.second ?: pkg,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                            )
+                            Text(pkg, color = TextDim, fontSize = 11.sp, maxLines = 1)
+                        }
+                        FlatDivider()
+                    }
+                    items(list) { rule -> RuleRow(rule, editable, onDelete) }
+                }
+                item { WebViewNote(onAdd = { showAdd = true }, editable = editable) }
+            }
+
+            item { Spacer(Modifier.height(28.dp)) }
         }
+    }
+
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(stringResource(if (global) R.string.rules_global_title else R.string.rules_app_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.rules_hint), color = TextMain, fontSize = 14.sp)
+                    Text(
+                        stringResource(if (global) R.string.rules_global_hint else R.string.rules_app_hint),
+                        color = TextDim,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    KeyValueRow(stringResource(R.string.attribution), attribution, if (attributionOk) Good else Danger)
+                    if (!attributionOk) {
+                        Text(
+                            stringResource(R.string.attribution_unavailable),
+                            color = Danger,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
     }
 
     if (showAdd) {
         AddRuleDialog(
+            global = global,
             apps = apps,
             onDismiss = { showAdd = false },
             onAdd = { action, scope, pattern ->
@@ -140,30 +202,61 @@ fun RulesScreen(
     }
 }
 
+/** WebView is listed honestly: its traffic belongs to the app that hosts it. */
 @Composable
-private fun RuleRow(rule: Rule, scope: String?, editable: Boolean, onDelete: (Rule) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            rule.pattern,
-            color = TextMain,
-            fontFamily = Mono,
-            fontSize = 13.sp,
-            modifier = Modifier.weight(1f),
-        )
-        StatusChip(
-            stringResource(if (rule.action == Action.BLOCK) R.string.block else R.string.allow),
-            rule.action == Action.BLOCK,
-        )
-        SmallButton(stringResource(R.string.delete), { onDelete(rule) }, editable)
+private fun WebViewNote(onAdd: () -> Unit, editable: Boolean) {
+    Column(Modifier.fillMaxWidth()) {
+        FlatDivider()
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Text(
+                stringResource(R.string.webview_title),
+                color = TextDim,
+                fontSize = 16.sp,
+            )
+            Text(
+                stringResource(R.string.webview_row_note),
+                color = TextDim,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                SmallButton(stringResource(R.string.webview_pick_host), onAdd, editable)
+            }
+        }
+        FlatDivider()
+    }
+}
+
+@Composable
+private fun RuleRow(rule: Rule, editable: Boolean, onDelete: (Rule) -> Unit) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    rule.pattern,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Text(
+                    stringResource(if (rule.action == Action.BLOCK) R.string.blocked_verdict else R.string.allowed_verdict),
+                    color = if (rule.action == Action.BLOCK) Danger else Good,
+                    fontSize = 13.sp,
+                )
+            }
+            SmallButton(stringResource(R.string.delete), { onDelete(rule) }, editable)
+        }
+        FlatDivider()
     }
 }
 
 @Composable
 private fun AddRuleDialog(
+    global: Boolean,
     apps: List<Pair<String, String>>,
     onDismiss: () -> Unit,
     onAdd: (Action, String?, String) -> Unit,
@@ -172,24 +265,30 @@ private fun AddRuleDialog(
     var action by remember { mutableStateOf(Action.BLOCK) }
     var scope by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
+    var invalid by remember { mutableStateOf(false) }
 
     if (picking) {
         AlertDialog(
             onDismissRequest = { picking = false },
             title = { Text(stringResource(R.string.choose_app)) },
             text = {
-                LazyColumn(Modifier.fillMaxWidth().height(360.dp)) {
-                    item {
-                        TextButton(onClick = {
-                            scope = null
-                            picking = false
-                        }) { Text(stringResource(R.string.all_apps)) }
-                    }
+                LazyColumn(Modifier.fillMaxWidth().height(400.dp)) {
                     items(apps) { (pkg, label) ->
-                        TextButton(onClick = {
-                            scope = pkg
-                            picking = false
-                        }) { Text("$label  ($pkg)", fontSize = 13.sp) }
+                        val webview = pkg == "com.google.android.webview" || pkg == "com.android.webview"
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clickable { scope = pkg; picking = false }
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Text(label, color = Color.White, fontSize = 15.sp, maxLines = 1)
+                            Text(
+                                if (webview) stringResource(R.string.webview_row_note) else pkg,
+                                color = TextDim,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                            )
+                        }
+                        FlatDivider()
                     }
                 }
             },
@@ -204,29 +303,49 @@ private fun AddRuleDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.add_rule)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = pattern,
-                    onValueChange = { pattern = it },
+                    onValueChange = { pattern = it; invalid = false },
                     label = { Text(stringResource(R.string.pattern_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SmallButton(stringResource(R.string.block), { action = Action.BLOCK }, true)
                     SmallButton(stringResource(R.string.allow), { action = Action.ALLOW }, true)
                 }
-                HorizontalDivider(color = Line)
-                SmallButton(
-                    stringResource(R.string.for_app, apps.firstOrNull { it.first == scope }?.second ?: stringResource(R.string.all_apps)),
-                    { picking = true },
+                Text(
+                    stringResource(if (action == Action.BLOCK) R.string.blocked_verdict else R.string.allowed_verdict),
+                    color = if (action == Action.BLOCK) Danger else Good,
+                    fontSize = 13.sp,
                 )
+                if (!global) {
+                    HorizontalDivider(color = Line)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            apps.firstOrNull { it.first == scope }?.second ?: stringResource(R.string.choose_app),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        SmallButton(stringResource(R.string.change), { picking = true })
+                    }
+                }
+                if (invalid) {
+                    Text(stringResource(R.string.rule_invalid), color = Danger, fontSize = 12.sp)
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onAdd(action, scope, pattern) },
-                enabled = pattern.isNotBlank(),
+                onClick = { onAdd(action, if (global) null else scope, pattern) },
+                enabled = pattern.isNotBlank() && (global || scope != null),
             ) { Text(stringResource(R.string.add)) }
         },
         dismissButton = {
@@ -290,4 +409,3 @@ fun LogScreen(
 }
 
 /** Log entry flattened for the UI. */
-data class LogEntryView(val host: String, val app: String, val layer: String, val pattern: String?, val time: String)

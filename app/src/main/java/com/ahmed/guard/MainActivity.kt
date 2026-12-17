@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
 
     /** Last crash, read once at launch; shown over the home screen. */
     private var crashText by mutableStateOf<String?>(null)
+
+    /** Which rules screen is open: true for the global one, false for per app. */
+    private var rulesGlobal by mutableStateOf(true)
     private var screen by mutableStateOf(Screen.HOME)
     private var importMessage by mutableStateOf<String?>(null)
     private var tick by mutableStateOf(0)
@@ -154,7 +157,10 @@ class MainActivity : ComponentActivity() {
                         },
                         onTransferTo = { component -> transferTo(component) },
                         onRelease = { release() },
-                        onOpenRules = { screen = Screen.RULES },
+                        onOpenRules = { isGlobal ->
+                            rulesGlobal = isGlobal
+                            screen = Screen.RULES
+                        },
                         onOpenLog = { screen = Screen.LOG },
                         onSetVpnPackage = { pkg ->
                             if (canEdit() && pkg.isNotBlank()) {
@@ -256,7 +262,8 @@ class MainActivity : ComponentActivity() {
                     )
 
                     Screen.RULES -> RulesScreen(
-                        rules = state.rules,
+                        global = rulesGlobal,
+                        rules = state.rules.filter { (it.scope == null) == rulesGlobal },
                         apps = state.installedApps,
                         editable = canEdit(),
                         dnsLockOn = Store.bool(this, Store.DNS_LOCK),

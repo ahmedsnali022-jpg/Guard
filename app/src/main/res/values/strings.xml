@@ -184,4 +184,15 @@
     <string name="every_day">Every day</string>
     <string name="minutes_per_day">Minutes per day</string>
     <string name="save">Save</string>
+    <string name="rules_global_title">Network rules</string>
+    <string name="rules_app_title">Per app rules</string>
+    <string name="rules_global_empty">No network rules yet. Add one below, or import a hosts file, and it applies to every app on the phone.</string>
+    <string name="rules_app_empty">No per-app rules yet. Add a rule, then pick the app it applies to.</string>
+    <string name="rules_global_hint">A rule here applies to every app. A hostname covers its subdomains, and allow beats block.</string>
+    <string name="rules_app_hint">A rule here applies only to the app you pick, and beats a network rule with the same hostname.</string>
+    <string name="blocked_verdict">Blocked</string>
+    <string name="allowed_verdict">Allowed</string>
+    <string name="webview_title">Android System WebView</string>
+    <string name="webview_row_note">Pages inside an app count as that app, so a rule on WebView itself never fires. Add the rule to the app that shows the pages instead.</string>
+    <string name="webview_pick_host">Pick the app instead</string>
 </resources>
