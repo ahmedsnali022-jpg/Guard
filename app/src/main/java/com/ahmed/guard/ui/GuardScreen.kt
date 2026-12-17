@@ -1085,10 +1085,6 @@ private fun VpnPickerDialog(
                             { Text(stringResource(R.string.current), color = TextDim, fontSize = 13.sp) }
                         } else null,
                     )
-                        if (pkg == current) {
-                            Text(stringResource(R.string.current), color = TextDim, fontSize = 12.sp)
-                        }
-                    }
                 }
             }
         },
