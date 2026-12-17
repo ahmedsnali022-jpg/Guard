@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Device</string>
+    <string name="app_name">Device owner</string>
 
     <string name="owner_yes">Device owner</string>
     <string name="owner_no">Not device owner</string>
