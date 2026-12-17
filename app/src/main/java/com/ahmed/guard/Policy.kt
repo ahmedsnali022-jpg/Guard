@@ -147,6 +147,9 @@ object Policy {
         restrict(dpm, admin, UserManager.DISALLOW_INSTALL_APPS, blockStore)
         if (!blockStore) takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_APPS)
         if (windowOpen) InstallWindow.schedule(ctx, Store.installWindowUntil(ctx))
+        // Nothing should be blocked from installing: clear anything an earlier
+        // owner left, including its admin record if it is still holding a block.
+        if (!blockStore && !blockSideload) runCatching { clearInheritedBlocks(ctx) }
 
         // 4b. Optional: hide the store apps entirely.
         runCatching {

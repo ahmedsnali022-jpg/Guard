@@ -202,6 +202,13 @@ class MainActivity : ComponentActivity() {
                         },
                         onRefresh = { reload() },
                         onOpenApps = { screen = Screen.APPS },
+                        onClearInherited = {
+                            if (canEdit()) {
+                                Policy.clearInheritedBlocks(this)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
                         onOpenInstallWindow = {
                             if (canEdit()) {
                                 InstallWindow.open(this)

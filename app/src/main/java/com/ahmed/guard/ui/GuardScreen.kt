@@ -271,6 +271,7 @@ fun GuardScreen(
     onToggleBlockAllUninstall: (Boolean) -> Unit = {},
     onRefresh: () -> Unit = {},
     onOpenApps: () -> Unit = {},
+    onClearInherited: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -333,6 +334,7 @@ fun GuardScreen(
                 onToggleBlockAllUninstall = onToggleBlockAllUninstall,
                 onRefresh = onRefresh,
                 onOpenApps = onOpenApps,
+                onClearInherited = onClearInherited,
             )
             }
         }
@@ -365,6 +367,7 @@ private fun Content(
     onToggleBlockAllUninstall: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onOpenApps: () -> Unit,
+    onClearInherited: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -505,6 +508,17 @@ private fun Content(
                 onRequest = onRequestTransfer,
                 onOpen = { showTransfer = true },
                 onRelease = onRelease,
+            )
+        }
+
+        item {
+            ActionRow(
+                label = stringResource(R.string.clear_inherited_title),
+                sub = stringResource(R.string.clear_inherited_sub),
+                info = stringResource(R.string.clear_inherited_hint),
+                action = stringResource(R.string.clear_inherited_action),
+                enabled = editable,
+                onClick = onClearInherited,
             )
         }
 
