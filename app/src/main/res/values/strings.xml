@@ -128,4 +128,19 @@
     <string name="apply">Apply</string>
     <string name="dns_off">Off</string>
     <string name="dns_presets">Presets</string>
+    <string name="sw_block_store">Block installs from the store</string>
+    <string name="sw_block_store_desc">Hides Play Store and any other store app on the phone, so nothing new can be installed from them. This also stops Play updates, because the system has no separate switch for new apps only.</string>
+    <string name="sw_auto_remove">Remove new apps within seconds</string>
+    <string name="sw_auto_remove_desc">Leaves installs open, then suspends any app that was not on the phone when this was turned on. A new app lives for a few seconds before it stops working. Updates to apps already here are not touched.</string>
+    <string name="sw_block_uninstall_all">Block uninstalling any app</string>
+    <string name="sw_block_uninstall_all_desc">Stops uninstalls through the package installer and Settings for every installed app. It is a per-app mechanism applied to each package, so an app installed later is covered the moment it lands.</string>
+    <string name="section_blocked">Blocked apps</string>
+    <string name="blocked_summary">%1$d blocked</string>
+    <string name="blocked_hint">Blocked apps are suspended, so they cannot run. They stay installed until you delete them, and unblocking is behind the PIN.</string>
+    <string name="hide_blocked">Also hide from the launcher</string>
+    <string name="auto_blocked_title">Suspended on install</string>
+    <string name="auto_blocked_count">%1$d suspended</string>
+    <string name="status_stores">Store installs</string>
+    <string name="status_uninstall">Uninstall block</string>
+    <string name="status_new_apps">New apps</string>
 </resources>

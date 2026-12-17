@@ -52,10 +52,22 @@ import java.util.Locale
 
 class SwitchRow(val key: String, val titleRes: Int, val descRes: Int?)
 
+val NETWORK_KEYS = listOf(Store.VPN_LOCK, Store.DNS_LOCK)
+val INSTALL_KEYS = listOf(
+    Store.BLOCK_SIDELOAD,
+    Store.BLOCK_STORE,
+    Store.AUTO_REMOVE_NEW,
+    Store.BLOCK_ALL_UNINSTALL,
+    Store.BLOCK_APPS_CONTROL,
+)
+
 val SWITCHES = listOf(
     SwitchRow(Store.VPN_LOCK, R.string.sw_vpn_lock, R.string.sw_vpn_lock_desc),
     SwitchRow(Store.DNS_LOCK, R.string.sw_dns_lock, R.string.sw_dns_lock_desc),
     SwitchRow(Store.BLOCK_SIDELOAD, R.string.sw_block_sideload, R.string.sw_block_sideload_desc),
+    SwitchRow(Store.BLOCK_STORE, R.string.sw_block_store, R.string.sw_block_store_desc),
+    SwitchRow(Store.AUTO_REMOVE_NEW, R.string.sw_auto_remove, R.string.sw_auto_remove_desc),
+    SwitchRow(Store.BLOCK_ALL_UNINSTALL, R.string.sw_block_uninstall_all, R.string.sw_block_uninstall_all_desc),
     SwitchRow(Store.BLOCK_USERS, R.string.sw_block_users, R.string.sw_block_users_desc),
     SwitchRow(Store.BLOCK_SAFE_MODE, R.string.sw_block_safe_mode, null),
     SwitchRow(Store.BLOCK_FACTORY_RESET, R.string.sw_block_factory_reset, null),
@@ -83,6 +95,11 @@ data class GuardState(
     val vpnPackage: String = "",
     val vpnApps: List<Pair<String, String>> = emptyList(),
     val dnsHost: String = "",
+    val blockedApps: Set<String> = emptySet(),
+    val hideBlocked: Boolean = false,
+    val autoBlocked: List<Pair<String, Long>> = emptyList(),
+    val storeSummary: String = "",
+    val uninstallSummary: String = "",
     val installedApps: List<Pair<String, String>> = emptyList(),
     val rules: List<Rule> = emptyList(),
     val attribution: String = "",
@@ -179,6 +196,11 @@ fun loadState(ctx: Context): GuardState {
         vpnPackage = Store.vpnPackage(ctx),
         vpnApps = vpnApps(ctx),
         dnsHost = Store.dnsHost(ctx),
+        blockedApps = Store.blockedApps(ctx),
+        hideBlocked = Store.bool(ctx, Store.HIDE_BLOCKED, false),
+        autoBlocked = Store.autoBlocked(ctx),
+        storeSummary = Policy.storeSummary(ctx),
+        uninstallSummary = Policy.uninstallSummary(ctx),
         rules = Rules.all(ctx),
         attribution = Attribution.summary(),
         attributionOk = Attribution.available(),
@@ -210,6 +232,9 @@ fun GuardScreen(
     onDismissCrash: () -> Unit = {},
     onSetVpnPackage: (String) -> Unit = {},
     onSetDnsHost: (String) -> Unit = {},
+    onToggleBlocked: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleHideBlocked: (Boolean) -> Unit = {},
+    onClearAutoBlocked: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -257,6 +282,9 @@ fun GuardScreen(
                 onOpenLog = onOpenLog,
                 onSetVpnPackage = onSetVpnPackage,
                 onSetDnsHost = onSetDnsHost,
+                onToggleBlocked = onToggleBlocked,
+                onToggleHideBlocked = onToggleHideBlocked,
+                onClearAutoBlocked = onClearAutoBlocked,
             )
         }
     }
@@ -279,12 +307,16 @@ private fun Content(
     onOpenLog: () -> Unit,
     onSetVpnPackage: (String) -> Unit,
     onSetDnsHost: (String) -> Unit,
+    onToggleBlocked: (String, Boolean) -> Unit,
+    onToggleHideBlocked: (Boolean) -> Unit,
+    onClearAutoBlocked: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
     var showPin by remember { mutableStateOf(false) }
     var showApps by remember { mutableStateOf(false) }
     var showTransfer by remember { mutableStateOf(false) }
+    var showBlocked by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -340,15 +372,24 @@ private fun Content(
         }
 
         item { SectionLabel(stringResource(R.string.section_network)) }
-        items(SWITCHES.take(2)) { row ->
+        items(SWITCHES.filter { it.key in NETWORK_KEYS }) { row ->
             SwitchCard(row, state, editable, onToggle)
         }
         item { VpnAppCard(state, editable, onSetVpnPackage) }
         item { PrivateDnsCard(state, editable, onSetDnsHost, onToggle) }
 
         item { SectionLabel(stringResource(R.string.section_installs)) }
-        items(SWITCHES.filter { it.key == Store.BLOCK_SIDELOAD || it.key == Store.BLOCK_APPS_CONTROL }) { row ->
+        items(SWITCHES.filter { it.key in INSTALL_KEYS }) { row ->
             SwitchCard(row, state, editable, onToggle)
+        }
+        item {
+            BlockedAppsCard(
+                state = state,
+                editable = editable,
+                onToggleHide = onToggleHideBlocked,
+                onClearAuto = onClearAutoBlocked,
+                onManage = { showBlocked = true },
+            )
         }
         item {
             SectionCard {
@@ -371,7 +412,7 @@ private fun Content(
         }
 
         item { SectionLabel(stringResource(R.string.section_device)) }
-        items(SWITCHES.filter { it.key !in listOf(Store.VPN_LOCK, Store.DNS_LOCK, Store.BLOCK_SIDELOAD, Store.BLOCK_APPS_CONTROL) }) { row ->
+        items(SWITCHES.filter { it.key !in NETWORK_KEYS && it.key !in INSTALL_KEYS }) { row ->
             SwitchCard(row, state, editable, onToggle)
         }
 
@@ -442,6 +483,13 @@ private fun Content(
             SectionCard {
                 KeyValueRow(stringResource(R.string.status_vpn), state.vpn)
                 KeyValueRow(stringResource(R.string.status_dns), state.dns)
+                KeyValueRow(stringResource(R.string.status_stores), state.storeSummary)
+                KeyValueRow(stringResource(R.string.status_uninstall), state.uninstallSummary)
+                KeyValueRow(
+                    stringResource(R.string.status_new_apps),
+                    stringResource(R.string.auto_blocked_count, state.autoBlocked.size),
+                    if (state.autoBlocked.isEmpty()) TextDim else Danger,
+                )
                 KeyValueRow(
                     stringResource(R.string.status_filter),
                     stringResource(if (state.filterRunning) R.string.filter_running else R.string.filter_stopped),
@@ -468,6 +516,14 @@ private fun Content(
         )
     }
 
+    if (showBlocked) {
+        AppPickerDialog(
+            apps = state.installedApps,
+            selected = state.blockedApps,
+            onToggle = onToggleBlocked,
+            onDismiss = { showBlocked = false },
+        )
+    }
     if (showApps) {
         AppPickerDialog(
             apps = state.installedApps,
@@ -861,6 +917,57 @@ private fun PrivateDnsCard(
         }
         state.error?.let {
             Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun BlockedAppsCard(
+    state: GuardState,
+    editable: Boolean,
+    onToggleHide: (Boolean) -> Unit,
+    onClearAuto: () -> Unit,
+    onManage: () -> Unit,
+) {
+    SectionCard {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.padding(end = 8.dp)) {
+                Text(stringResource(R.string.section_blocked), color = TextMain, fontSize = 15.sp)
+                Text(
+                    stringResource(R.string.blocked_summary, state.blockedApps.size),
+                    color = TextDim,
+                    fontSize = 12.sp,
+                )
+            }
+            SmallButton(stringResource(R.string.manage), onManage, editable)
+        }
+        Text(stringResource(R.string.blocked_hint), color = TextDim, fontSize = 12.sp)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.hide_blocked), color = TextMain, fontSize = 13.sp)
+            Switch(checked = state.hideBlocked, onCheckedChange = onToggleHide, enabled = editable)
+        }
+        if (state.autoBlocked.isNotEmpty()) {
+            HorizontalDivider(color = Line)
+            Text(
+                stringResource(R.string.auto_blocked_title),
+                color = TextMain,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            for ((pkg, at) in state.autoBlocked.take(6)) {
+                Text("$pkg  ${fmt(at)}", color = TextDim, fontFamily = Mono, fontSize = 11.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                SmallButton(stringResource(R.string.clear), onClearAuto, editable)
+            }
         }
     }
 }

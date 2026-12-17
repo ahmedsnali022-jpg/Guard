@@ -21,6 +21,10 @@ object Policy {
     @Volatile
     var lastError: String? = null
 
+    /** How many packages the global uninstall block has walked. */
+    @Volatile
+    var uninstallBlockedCount: Int = 0
+
     fun admin(ctx: Context): ComponentName = ComponentName(ctx, GuardAdmin::class.java)
 
     fun dpm(ctx: Context): DevicePolicyManager =
@@ -116,7 +120,53 @@ object Policy {
         }
         restrict(dpm, admin, UserManager.DISALLOW_APPS_CONTROL, Store.bool(ctx, Store.BLOCK_APPS_CONTROL))
 
-        // 4. Guard can never be uninstalled, and neither can the chosen apps.
+        // 4. Stores hidden, so nothing new installs from them. Updates stop too.
+        runCatching {
+            val want = Store.bool(ctx, Store.BLOCK_STORE)
+            for (store in Store.storePackages(ctx)) {
+                runCatching { dpm.setApplicationHidden(admin, store, want) }.onFailure { fail(store, it) }
+            }
+        }.onFailure { fail("Stores", it) }
+
+        // 5. Apps blocked entirely: suspended, and hidden when asked.
+        runCatching {
+            val blocked = Store.blockedApps(ctx)
+            val hide = Store.bool(ctx, Store.HIDE_BLOCKED, false)
+            if (blocked.isNotEmpty()) {
+                dpm.setPackagesSuspended(admin, blocked.toTypedArray(), true)
+                for (p in blocked) runCatching { dpm.setApplicationHidden(admin, p, hide) }
+            }
+            val release = Store.suspendedBefore(ctx) - blocked
+            if (release.isNotEmpty()) {
+                runCatching { dpm.setPackagesSuspended(admin, release.toTypedArray(), false) }
+                for (p in release) runCatching { dpm.setApplicationHidden(admin, p, false) }
+            }
+            Store.setSuspendedBefore(ctx, blocked)
+        }.onFailure { fail("Blocked apps", it) }
+
+        // 6. Uninstall block over every installed app. The walk is slow, so it runs
+        // off the main thread and only when the switch has actually changed.
+        val blockAll = Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL)
+        if (blockAll != Store.uninstallAllApplied(ctx)) {
+            Store.setUninstallAllApplied(ctx, blockAll)
+            Thread {
+                val d = dpm
+                val a = admin
+                val packages = try {
+                    ctx.packageManager.getInstalledApplications(0).map { it.packageName }
+                } catch (e: Exception) {
+                    emptyList()
+                }
+                var count = 0
+                for (p in packages) {
+                    runCatching { d.setUninstallBlocked(a, p, blockAll) }
+                    count++
+                }
+                uninstallBlockedCount = count
+            }.start()
+        }
+
+        // 7. Guard can never be uninstalled, and neither can the chosen apps.
         runCatching { dpm.setUninstallBlocked(admin, pkg, true) }.onFailure { fail("Uninstall", it) }
         for (protected in Store.protectedApps(ctx)) {
             runCatching { dpm.setUninstallBlocked(admin, protected, true) }.onFailure { fail(protected, it) }
@@ -182,6 +232,28 @@ object Policy {
         Store.BLOCK_TETHERING -> UserManager.DISALLOW_CONFIG_TETHERING
         Store.BLOCK_APPS_CONTROL -> UserManager.DISALLOW_APPS_CONTROL
         else -> key
+    }
+
+    fun storeSummary(ctx: Context): String {
+        if (!isDeviceOwner(ctx)) return "not device owner"
+        val stores = Store.storePackages(ctx)
+        if (stores.isEmpty()) return "no store app found"
+        val hidden = stores.count {
+            runCatching { dpm(ctx).isApplicationHidden(admin(ctx), it) }.getOrDefault(false)
+        }
+        return if (hidden > 0) "$hidden of ${stores.size} store apps hidden" else "stores open"
+    }
+
+    fun uninstallSummary(ctx: Context): String {
+        if (!isDeviceOwner(ctx)) return "not device owner"
+        val all = Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL)
+        val protectedCount = Store.protectedApps(ctx).size
+        return when {
+            all && uninstallBlockedCount > 0 -> "every app ($uninstallBlockedCount walked)"
+            all -> "every app"
+            protectedCount > 0 -> "$protectedCount apps"
+            else -> "none"
+        }
     }
 
     fun vpnSummary(ctx: Context): String {

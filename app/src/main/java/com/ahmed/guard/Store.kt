@@ -1,6 +1,7 @@
 package com.ahmed.guard
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import java.net.IDN
 
@@ -23,9 +24,18 @@ object Store {
     const val BLOCK_CLOCK = "block_clock"
     const val BLOCK_TETHERING = "block_tethering"
     const val BLOCK_APPS_CONTROL = "block_apps_control"
+    const val BLOCK_STORE = "block_store"
+    const val AUTO_REMOVE_NEW = "auto_remove_new"
+    const val BLOCK_ALL_UNINSTALL = "block_all_uninstall"
+    const val HIDE_BLOCKED = "hide_blocked"
 
     private const val KEY_DOMAINS = "domains"
     private const val KEY_PROTECTED = "protected"
+    private const val KEY_BLOCKED_APPS = "blocked_apps"
+    private const val KEY_SUSPENDED_BEFORE = "suspended_before"
+    private const val KEY_SNAPSHOT = "snapshot"
+    private const val KEY_AUTO_BLOCKED = "auto_blocked"
+    private const val KEY_UNINSTALL_ALL = "uninstall_all_applied"
     private const val KEY_LOCK_UNTIL = "lock_until"
     private const val KEY_TRANSFER_READY = "transfer_ready"
 
@@ -89,6 +99,80 @@ object Store {
         val s = input.trim().lowercase().trim('.')
         if (s.length !in 4..253) return null
         return if (HOST.matches(s)) s else null
+    }
+
+    // Apps blocked entirely: suspended, and hidden too when that option is on.
+
+    fun blockedApps(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_BLOCKED_APPS, null)?.toSet() ?: emptySet()
+
+    fun block(ctx: Context, pkg: String) = editSet(ctx, KEY_BLOCKED_APPS) { it.add(pkg) }
+
+    fun unblock(ctx: Context, pkg: String) = editSet(ctx, KEY_BLOCKED_APPS) { it.remove(pkg) }
+
+    /** What was suspended last time, so an app taken off the list can be released again. */
+    fun suspendedBefore(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_SUSPENDED_BEFORE, null)?.toSet() ?: emptySet()
+
+    fun setSuspendedBefore(ctx: Context, values: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_SUSPENDED_BEFORE, HashSet(values)).commit()
+    }
+
+    // The app list at the moment "remove new apps" was turned on.
+
+    fun snapshot(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_SNAPSHOT, null)?.toSet() ?: emptySet()
+
+    fun setSnapshot(ctx: Context, values: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_SNAPSHOT, HashSet(values)).commit()
+    }
+
+    /** Apps the new-install handler suspended: "package|timestamp". */
+    fun autoBlocked(ctx: Context): List<Pair<String, Long>> =
+        (prefs(ctx).getStringSet(KEY_AUTO_BLOCKED, null) ?: emptySet())
+            .mapNotNull { entry ->
+                val cut = entry.lastIndexOf('|')
+                if (cut <= 0) null
+                else entry.substring(0, cut) to (entry.substring(cut + 1).toLongOrNull() ?: 0L)
+            }
+            .sortedByDescending { it.second }
+
+    fun addAutoBlocked(ctx: Context, pkg: String, at: Long) =
+        editSet(ctx, KEY_AUTO_BLOCKED) { it.add("$pkg|$at") }
+
+    fun clearAutoBlocked(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_AUTO_BLOCKED).commit()
+    }
+
+    /** Whether the global uninstall block has already been walked over every package. */
+    fun uninstallAllApplied(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_UNINSTALL_ALL, false)
+
+    fun setUninstallAllApplied(ctx: Context, value: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_UNINSTALL_ALL, value).commit()
+    }
+
+    /** Every installed package right now, used as the "what was here" snapshot. */
+    fun allPackages(ctx: Context): Set<String> = try {
+        ctx.packageManager.getInstalledApplications(0).map { it.packageName }.toSet()
+    } catch (e: Exception) {
+        emptySet()
+    }
+
+    /** Apps that can install other apps: Play Store and any other market app. */
+    fun storePackages(ctx: Context): List<String> {
+        val found = ArrayList<String>()
+        try {
+            val pm = ctx.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MARKET)
+            @Suppress("DEPRECATION")
+            for (ri in pm.queryIntentActivities(intent, 0)) {
+                val pkg = ri.activityInfo?.packageName ?: continue
+                if (pkg != ctx.packageName && pkg !in found) found.add(pkg)
+            }
+        } catch (e: Exception) {
+            // none found
+        }
+        return found
     }
 
     // Lock: a time period during which nothing inside can change.

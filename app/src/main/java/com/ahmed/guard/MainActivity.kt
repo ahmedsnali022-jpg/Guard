@@ -92,6 +92,11 @@ class MainActivity : ComponentActivity() {
                         },
                         onToggle = { key, value ->
                             if (canEdit()) {
+                                // What is installed right now becomes the baseline that
+                                // "remove new apps" compares against.
+                                if (key == Store.AUTO_REMOVE_NEW && value) {
+                                    Store.setSnapshot(this, Store.allPackages(this))
+                                }
                                 Store.setBool(this, key, value)
                                 Policy.apply(this)
                                 if (key == Store.DNS_FILTER) {
@@ -161,6 +166,26 @@ class MainActivity : ComponentActivity() {
                                 val clean = Store.normalizeHost(host)
                                 Store.setDnsHost(this, clean ?: host.trim().lowercase())
                                 Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onToggleBlocked = { pkg, on ->
+                            if (canEdit()) {
+                                if (on) Store.block(this, pkg) else Store.unblock(this, pkg)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onToggleHideBlocked = { on ->
+                            if (canEdit()) {
+                                Store.setBool(this, Store.HIDE_BLOCKED, on)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onClearAutoBlocked = {
+                            if (canEdit()) {
+                                Store.clearAutoBlocked(this)
                                 reload()
                             }
                         },
