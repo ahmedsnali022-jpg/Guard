@@ -281,7 +281,14 @@ fun GuardScreen(
         if (!unlocked && state.pinSet) {
             LockScreen(onUnlock = onUnlock)
         } else {
+            Column(Modifier.fillMaxSize()) {
+            GuardTopBar(
+                title = stringResource(R.string.app_name),
+                onLog = onOpenLog,
+                onRules = onOpenRules,
+            )
             Content(
+                modifier = Modifier.weight(1f),
                 state = state,
                 onToggle = onToggle,
                 onAddDomain = onAddDomain,
@@ -301,12 +308,14 @@ fun GuardScreen(
                 onToggleHideBlocked = onToggleHideBlocked,
                 onClearAutoBlocked = onClearAutoBlocked,
             )
+            }
         }
     }
 }
 
 @Composable
 private fun Content(
+    modifier: Modifier = Modifier,
     state: GuardState,
     onToggle: (String, Boolean) -> Unit,
     onAddDomain: (String) -> Boolean,
@@ -332,136 +341,93 @@ private fun Content(
     var showApps by remember { mutableStateOf(false) }
     var showTransfer by remember { mutableStateOf(false) }
     var showBlocked by remember { mutableStateOf(false) }
+    var showVpn by remember { mutableStateOf(false) }
+    var showDns by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    LazyColumn(modifier = modifier.fillMaxWidth()) {
+        item { SectionLabel(stringResource(R.string.section_apps)) }
+        items(SWITCHES.filter { it.key in INSTALL_KEYS }) { row ->
+            SwitchCard(row, state, editable, onToggle)
+        }
         item {
-            HeroHeader(state, Modifier.padding(top = 20.dp))
+            ActionRow(
+                label = stringResource(R.string.section_blocked),
+                sub = stringResource(R.string.blocked_summary, state.blockedApps.size),
+                info = stringResource(R.string.blocked_hint),
+                action = stringResource(R.string.manage),
+                enabled = editable,
+                onClick = { showBlocked = true },
+            )
         }
-
-        if (!state.owner) {
-            item {
-                SectionCard {
-                    Text(
-                        stringResource(R.string.not_owner_hint),
-                        color = TextDim,
-                        fontSize = 13.sp,
-                    )
-                    Text(
-                        state.component,
-                        color = Accent,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                    )
-                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        SmallButton(stringResource(R.string.copy), onCopyComponent)
-                    }
-                }
-            }
+        item {
+            SwitchCard(
+                row = SwitchRow(Store.HIDE_BLOCKED, R.string.hide_blocked, R.string.hide_blocked_desc),
+                state = state,
+                editable = editable,
+                onToggle = onToggle,
+            )
         }
-
-        if (state.timeLocked) {
-            item {
-                SectionCard {
-                    Text(
-                        stringResource(R.string.lock_state_locked, fmt(state.lockUntil)),
-                        color = Danger,
-                        fontFamily = Mono,
-                        fontSize = 14.sp,
-                    )
-                    Text(stringResource(R.string.lock_hint), color = TextDim, fontSize = 12.sp)
-                }
-            }
+        item {
+            ActionRow(
+                label = stringResource(R.string.section_protected),
+                sub = stringResource(R.string.protected_summary, state.protectedApps.size),
+                info = stringResource(R.string.protected_hint),
+                action = stringResource(R.string.manage),
+                enabled = editable,
+                onClick = { showApps = true },
+            )
         }
 
         item { SectionLabel(stringResource(R.string.section_network)) }
         items(SWITCHES.filter { it.key in NETWORK_KEYS }) { row ->
             SwitchCard(row, state, editable, onToggle)
         }
-        item { VpnAppCard(state, editable, onSetVpnPackage) }
-        item { PrivateDnsCard(state, editable, onSetDnsHost, onToggle) }
-
-        item { SectionLabel(stringResource(R.string.section_installs)) }
-        items(SWITCHES.filter { it.key in INSTALL_KEYS }) { row ->
-            SwitchCard(row, state, editable, onToggle)
-        }
         item {
-            BlockedAppsCard(
-                state = state,
-                editable = editable,
-                onToggleHide = onToggleHideBlocked,
-                onClearAuto = onClearAutoBlocked,
-                onManage = { showBlocked = true },
+            ActionRow(
+                label = stringResource(R.string.vpn_app_title),
+                sub = state.vpnApps.firstOrNull { it.first == state.vpnPackage }?.second ?: state.vpnPackage,
+                info = stringResource(R.string.vpn_app_hint),
+                action = stringResource(R.string.change),
+                enabled = editable,
+                onClick = { showVpn = true },
             )
         }
         item {
-            SectionCard {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text(stringResource(R.string.section_protected), color = TextMain, fontSize = 15.sp)
-                        Text(
-                            stringResource(R.string.protected_summary, state.protectedApps.size),
-                            color = TextDim,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    SmallButton(stringResource(R.string.manage), { showApps = true }, editable)
-                }
-            }
+            ActionRow(
+                label = stringResource(R.string.dns_title),
+                sub = state.dns,
+                info = stringResource(R.string.dns_hint),
+                action = stringResource(R.string.change),
+                enabled = editable,
+                onClick = { showDns = true },
+            )
+        }
+        item {
+            ActionRow(
+                label = stringResource(R.string.rules_title),
+                sub = stringResource(R.string.rules_count, state.rules.size),
+                action = stringResource(R.string.open),
+                enabled = true,
+                onClick = onOpenRules,
+            )
+        }
+        item {
+            ActionRow(
+                label = stringResource(R.string.log_title),
+                sub = stringResource(R.string.blocked_count_label, com.ahmed.guard.RequestLog.blockedTotal.get()),
+                action = stringResource(R.string.open),
+                enabled = true,
+                onClick = onOpenLog,
+            )
+        }
+        if (state.values[Store.DNS_LOCK] == true) {
+            item { Banner(stringResource(R.string.dns_lock_banner)) }
         }
 
         item { SectionLabel(stringResource(R.string.section_device)) }
         items(SWITCHES.filter { it.key !in NETWORK_KEYS && it.key !in INSTALL_KEYS }) { row ->
             SwitchCard(row, state, editable, onToggle)
         }
-
-        item { SectionLabel(stringResource(R.string.section_dns)) }
-        item { DomainsCard(state, editable, onAddDomain, onRemoveDomain) }
-
-        item { SectionLabel(stringResource(R.string.section_rules)) }
-        item {
-            SectionCard {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.rules_title), color = TextMain, fontSize = 15.sp)
-                        Text(
-                            stringResource(R.string.rules_count, state.rules.size),
-                            color = TextDim,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    SmallButton(stringResource(R.string.open), onOpenRules)
-                }
-                HorizontalDivider(color = Line)
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.log_title), color = TextMain, fontSize = 15.sp)
-                        Text(
-                            stringResource(R.string.blocked_count_label, com.ahmed.guard.RequestLog.blockedTotal.get()),
-                            color = TextDim,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    SmallButton(stringResource(R.string.open), onOpenLog)
-                }
-            }
-        }
-
-        item { SectionLabel(stringResource(R.string.section_lock)) }
         item {
             LockCard(
                 state = state,
@@ -470,8 +436,6 @@ private fun Content(
                 onLockFor = onLockFor,
             )
         }
-
-        item { SectionLabel(stringResource(R.string.section_transfer)) }
         item {
             TransferCard(
                 state = state,
@@ -484,30 +448,8 @@ private fun Content(
         }
 
         item { SectionLabel(stringResource(R.string.section_status)) }
-        item {
-            SectionCard {
-                KeyValueRow(stringResource(R.string.status_vpn), state.vpn)
-                KeyValueRow(stringResource(R.string.status_dns), state.dns)
-                KeyValueRow(stringResource(R.string.status_stores), state.storeSummary)
-                KeyValueRow(stringResource(R.string.status_uninstall), state.uninstallSummary)
-                KeyValueRow(
-                    stringResource(R.string.status_new_apps),
-                    stringResource(R.string.auto_blocked_count, state.autoBlocked.size),
-                    if (state.autoBlocked.isEmpty()) TextDim else Danger,
-                )
-                KeyValueRow(
-                    stringResource(R.string.status_filter),
-                    stringResource(if (state.filterRunning) R.string.filter_running else R.string.filter_stopped),
-                    if (state.filterRunning) Good else TextDim,
-                )
-                state.error?.let {
-                    HorizontalDivider(color = Line)
-                    KeyValueRow(stringResource(R.string.last_error), it, Danger)
-                }
-            }
-        }
-
-        item { Text("", fontSize = 1.sp, modifier = Modifier.padding(bottom = 24.dp)) }
+        item { StatusBlock(state) }
+        item { Spacer(Modifier.height(28.dp)) }
     }
 
     if (showPin) {
@@ -538,6 +480,35 @@ private fun Content(
         )
     }
 
+    if (showVpn) {
+        VpnPickerDialog(
+            apps = state.vpnApps,
+            current = state.vpnPackage,
+            onPick = {
+                onSetVpnPackage(it)
+                showVpn = false
+            },
+            onDismiss = { showVpn = false },
+        )
+    }
+
+    if (showDns) {
+        DnsDialog(
+            current = state.dnsHost,
+            locked = state.values[Store.DNS_LOCK] == true,
+            editable = editable,
+            onSet = {
+                onSetDnsHost(it)
+                showDns = false
+            },
+            onOff = {
+                onToggle(Store.DNS_LOCK, false)
+                showDns = false
+            },
+            onDismiss = { showDns = false },
+        )
+    }
+
     if (showTransfer) {
         TransferPickerDialog(
             targets = state.transferTargets,
@@ -561,17 +532,16 @@ private fun SwitchCard(
     val enforced = state.enforced[row.key] == true
     val desc = row.descRes
     var showInfo by remember { mutableStateOf(false) }
-    SectionCard {
+    Column {
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(row.titleRes), color = TextMain, fontSize = 15.sp)
+                    Text(stringResource(row.titleRes), color = Color.White, fontSize = 18.sp)
                     if (desc != null) {
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         InfoDot { showInfo = true }
                     }
                 }
@@ -587,16 +557,13 @@ private fun SwitchCard(
                         targetValue = if (enforced) Good else TextDim,
                         label = "switchState",
                     ).value,
-                    fontFamily = Mono,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                 )
             }
-            Switch(
-                checked = value,
-                onCheckedChange = { onToggle(row.key, it) },
-                enabled = editable,
-            )
+            Spacer(Modifier.width(12.dp))
+            PillSwitch(checked = value, enabled = editable, onChange = { onToggle(row.key, it) })
         }
+        FlatDivider()
     }
     if (showInfo && desc != null) {
         AlertDialog(
@@ -843,137 +810,6 @@ val DNS_PRESETS = listOf(
 )
 
 @Composable
-private fun VpnAppCard(
-    state: GuardState,
-    editable: Boolean,
-    onSetVpnPackage: (String) -> Unit,
-) {
-    var showPicker by remember { mutableStateOf(false) }
-    var vpnInfo by remember { mutableStateOf(false) }
-    val current = state.vpnApps.firstOrNull { it.first == state.vpnPackage }?.second ?: state.vpnPackage
-    SectionCard {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.padding(end = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.vpn_app_title), color = TextMain, fontSize = 15.sp)
-                    Spacer(Modifier.width(6.dp))
-                    InfoDot { vpnInfo = true }
-                }
-                Text(current, color = Accent, fontSize = 12.sp, fontFamily = Mono)
-            }
-            SmallButton(stringResource(R.string.change), { showPicker = true }, editable)
-        }
-        if (state.vpnPackage != "com.ahmed.guard") {
-            Text(stringResource(R.string.vpn_app_other), color = Danger, fontSize = 12.sp)
-        }
-    }
-    if (vpnInfo) {
-        AlertDialog(
-            onDismissRequest = { vpnInfo = false },
-            title = { Text(stringResource(R.string.vpn_app_title)) },
-            text = { Text(stringResource(R.string.vpn_app_hint), color = TextMain, fontSize = 14.sp) },
-            confirmButton = {
-                TextButton(onClick = { vpnInfo = false }) { Text(stringResource(R.string.close)) }
-            },
-        )
-    }
-    if (showPicker) {
-        AlertDialog(
-            onDismissRequest = { showPicker = false },
-            title = { Text(stringResource(R.string.vpn_app_title)) },
-            text = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    for ((pkg, name) in state.vpnApps) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSetVpnPackage(pkg)
-                                    showPicker = false
-                                }
-                                .padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                name,
-                                color = if (pkg == state.vpnPackage) Accent else TextMain,
-                                fontSize = 14.sp,
-                            )
-                            if (pkg == state.vpnPackage) {
-                                Text(stringResource(R.string.current), color = TextDim, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.close)) }
-            },
-        )
-    }
-}
-
-@Composable
-private fun PrivateDnsCard(
-    state: GuardState,
-    editable: Boolean,
-    onSetDnsHost: (String) -> Unit,
-    onToggle: (String, Boolean) -> Unit,
-) {
-    var input by remember(state.dnsHost) { mutableStateOf(state.dnsHost) }
-    SectionCard {
-        Text(stringResource(R.string.dns_title), color = TextMain, fontSize = 15.sp)
-        Text(state.dns, color = Accent, fontFamily = Mono, fontSize = 12.sp)
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            singleLine = true,
-            enabled = editable,
-            label = { Text(stringResource(R.string.dns_host_label)) },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SmallButton(stringResource(R.string.apply), { onSetDnsHost(input) }, editable)
-            SmallButton(stringResource(R.string.dns_off), { onToggle(Store.DNS_LOCK, false) }, editable)
-        }
-        Text(
-            stringResource(R.string.dns_presets),
-            color = TextDim,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-        for ((name, host) in DNS_PRESETS) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(name, color = TextDim, fontSize = 12.sp)
-                SmallButton(host, { onSetDnsHost(host) }, editable)
-            }
-        }
-        if (state.values[Store.DNS_LOCK] == true) {
-            Text(
-                stringResource(R.string.dns_lock_banner),
-                color = Danger,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        }
-        state.error?.let {
-            Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        }
-    }
-}
-
-@Composable
 private fun BlockedAppsCard(
     state: GuardState,
     editable: Boolean,
@@ -1040,65 +876,157 @@ private fun BlockedAppsCard(
 
 /** The one thing he should see first: protected or not, and why. */
 @Composable
-private fun HeroHeader(state: GuardState, modifier: Modifier = Modifier) {
-    val running = state.filterRunning
-    val color = if (running) Good else Danger
-    val title = if (running) "Protected" else "Not protected"
-    val subline = when {
-        running && state.rules.isNotEmpty() -> "Filter running, ${state.rules.size} rules"
-        running -> "Filter running"
-        !state.owner -> "Device owner is needed to apply the switches"
-        else -> "Filter is off"
-    }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = Surface1,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-    ) {
+private fun ActionRow(
+    label: String,
+    sub: String? = null,
+    info: String? = null,
+    action: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    var showInfo by remember { mutableStateOf(false) }
+    Column {
         Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ShieldMark(color, 44.dp)
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(
-                    title,
-                    color = color,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.4).sp,
-                )
-                Text(subline, color = TextDim, fontSize = 13.sp)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = Color.White, fontSize = 18.sp)
+                    if (info != null) {
+                        Spacer(Modifier.width(8.dp))
+                        InfoDot { showInfo = true }
+                    }
+                }
+                if (sub != null) {
+                    Text(sub, color = TextDim, fontSize = 13.sp)
+                }
             }
+            Spacer(Modifier.width(12.dp))
+            SmallButton(action, onClick, enabled)
         }
+        FlatDivider()
+    }
+    if (showInfo && info != null) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(label) },
+            text = { Text(info, color = TextMain, fontSize = 14.sp) },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
+}
+
+/** A warning that must not be missed, so it is never behind the info dot. */
+@Composable
+private fun Banner(text: String) {
+    Column {
+        Text(
+            text,
+            color = Danger,
+            fontSize = 13.sp,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+        )
+        FlatDivider()
     }
 }
 
 @Composable
-private fun ShieldMark(color: Color, size: Dp) {
-    Canvas(Modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val path = Path().apply {
-            moveTo(w * 0.50f, h * 0.05f)
-            lineTo(w * 0.93f, h * 0.21f)
-            lineTo(w * 0.93f, h * 0.50f)
-            quadraticBezierTo(w * 0.93f, h * 0.82f, w * 0.50f, h * 0.96f)
-            quadraticBezierTo(w * 0.07f, h * 0.82f, w * 0.07f, h * 0.50f)
-            lineTo(w * 0.07f, h * 0.21f)
-            close()
-        }
-        drawPath(path, color = color, style = Stroke(width = w * 0.075f))
-        drawPath(
-            Path().apply {
-                moveTo(w * 0.32f, h * 0.50f)
-                lineTo(w * 0.45f, h * 0.64f)
-                lineTo(w * 0.70f, h * 0.36f)
-            },
-            color = color,
-            style = Stroke(width = w * 0.075f),
-        )
+private fun StatusBlock(state: GuardState) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+        KeyValueRow("Device owner", if (state.owner) "yes" else "no")
+        KeyValueRow(stringResource(R.string.status_filter), if (state.filterRunning) "running" else "stopped")
+        KeyValueRow(stringResource(R.string.status_vpn), state.vpn)
+        KeyValueRow(stringResource(R.string.status_dns), state.dns)
+        KeyValueRow(stringResource(R.string.status_stores), state.storeSummary)
+        KeyValueRow(stringResource(R.string.status_uninstall), state.uninstallSummary)
+        state.error?.let { KeyValueRow(stringResource(R.string.last_error), it, Danger) }
     }
+    FlatDivider()
+}
+
+@Composable
+private fun VpnPickerDialog(
+    apps: List<Pair<String, String>>,
+    current: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.vpn_app_title)) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                for ((pkg, name) in apps) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable { onPick(pkg) }
+                            .padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(name, color = if (pkg == current) Accent else Color.White, fontSize = 15.sp)
+                        if (pkg == current) {
+                            Text(stringResource(R.string.current), color = TextDim, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
+    )
+}
+
+@Composable
+private fun DnsDialog(
+    current: String,
+    locked: Boolean,
+    editable: Boolean,
+    onSet: (String) -> Unit,
+    onOff: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember(current) { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.dns_title)) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    singleLine = true,
+                    enabled = editable,
+                    label = { Text(stringResource(R.string.dns_host_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                for ((name, host) in DNS_PRESETS) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(enabled = editable) { onSet(host) }
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(name, color = Color.White, fontSize = 14.sp)
+                        Text(host, color = TextDim, fontSize = 11.sp, fontFamily = Mono)
+                    }
+                }
+                Text(
+                    stringResource(R.string.dns_off_hint),
+                    color = TextDim,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSet(input) }) { Text(stringResource(R.string.apply)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onOff) { Text(stringResource(R.string.dns_off)) }
+        },
+    )
 }

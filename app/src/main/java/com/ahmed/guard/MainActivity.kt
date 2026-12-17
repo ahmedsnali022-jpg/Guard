@@ -65,6 +65,9 @@ class MainActivity : ComponentActivity() {
         state = loadState(this)
         crashText = CrashLog.last(this)
         enableEdgeToEdge()
+        // The bar at the top is pale, so the status bar icons have to be dark.
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            .isAppearanceLightStatusBars = true
         Session.unlocked = !Pin.isSet(this)
         setContent {
             GuardTheme {

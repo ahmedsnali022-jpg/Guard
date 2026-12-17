@@ -7,11 +7,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
-val Bg = Color(0xFF0D0D10)
-val Surface1 = Color(0xFF15151B)
-val Surface2 = Color(0xFF1C1C24)
-val Line = Color(0xFF2A2A34)
+val Bg = Color(0xFF050506)
+val Surface1 = Color(0xFF0A0A0C)
+val Surface2 = Color(0xFF141418)
+val Line = Color(0xFF1E1E24)
 val Accent = Color(0xFF7FB2FF)
+val Bar = Color(0xFFA8D8F0)
+val BarText = Color(0xFF0B1620)
 val TextMain = Color(0xFFECEBF3)
 val TextDim = Color(0xFF8B8A99)
 val Danger = Color(0xFFF07C82)

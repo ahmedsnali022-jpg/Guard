@@ -21,7 +21,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 
 @Composable
 fun Wordmark(text: String, size: Int = 32) {
@@ -31,29 +44,35 @@ fun Wordmark(text: String, size: Int = 32) {
     }
 }
 
+/** Flat block: no card, no background, just padding and a hairline under it. */
 @Composable
 fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = Surface1,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            content()
-        }
+        content()
     }
 }
 
 @Composable
+fun FlatDivider() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+}
+
+/** "Apps:" style heading: large, bold, white, then a hairline. */
+@Composable
 fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        color = TextDim,
-        fontFamily = Mono,
-        fontSize = 11.sp,
-        letterSpacing = 2.sp,
-    )
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 4.dp)) {
+        Text(
+            text = "$text:",
+            color = Color.White,
+            fontFamily = Sans,
+            fontWeight = FontWeight.Bold,
+            fontSize = 22.sp,
+            modifier = Modifier.padding(bottom = 10.dp),
+        )
+    }
 }
 
 @Composable
@@ -80,10 +99,84 @@ fun KeyValueRow(label: String, value: String, valueColor: Color = TextMain) {
     }
 }
 
+/** Pill action button, like Andoff's "Apps". */
 @Composable
 fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
-    TextButton(onClick = onClick, enabled = enabled) {
-        Text(text, fontFamily = Mono, fontSize = 13.sp, color = if (enabled) Accent else TextDim)
+    val fg = if (enabled) Accent else TextDim
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(99.dp))
+            .border(1.dp, if (enabled) Accent.copy(alpha = 0.6f) else Line, RoundedCornerShape(99.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+    ) {
+        Text(text, color = fg, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Top bar: pale accent bar, dark title, two glyph buttons. */
+@Composable
+fun GuardTopBar(title: String, onLog: () -> Unit, onRules: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Bar)
+            .statusBarsPadding()
+            .height(56.dp)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            color = BarText,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        GlyphButton(onLog) { HistoryGlyph() }
+        Spacer(Modifier.width(4.dp))
+        GlyphButton(onRules) { GearGlyph() }
+    }
+}
+
+@Composable
+private fun GlyphButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(99.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun HistoryGlyph() {
+    Canvas(Modifier.size(22.dp)) {
+        val s = size.minDimension
+        val stroke = Stroke(width = s * 0.09f)
+        drawCircle(BarText, radius = s * 0.44f, center = center, style = stroke)
+        drawLine(BarText, start = center, end = Offset(center.x, center.y - s * 0.24f), strokeWidth = s * 0.09f)
+        drawLine(BarText, start = center, end = Offset(center.x + s * 0.20f, center.y + s * 0.10f), strokeWidth = s * 0.09f)
+    }
+}
+
+@Composable
+private fun GearGlyph() {
+    Canvas(Modifier.size(22.dp)) {
+        val s = size.minDimension
+        val stroke = Stroke(width = s * 0.09f)
+        drawCircle(BarText, radius = s * 0.20f, center = center, style = stroke)
+        for (i in 0 until 8) {
+            val a = (i * 45.0) * kotlin.math.PI / 180.0
+            val r1 = s * 0.30f
+            val r2 = s * 0.45f
+            drawLine(
+                BarText,
+                start = Offset(center.x + (r1 * kotlin.math.cos(a)).toFloat(), center.y + (r1 * kotlin.math.sin(a)).toFloat()),
+                end = Offset(center.x + (r2 * kotlin.math.cos(a)).toFloat(), center.y + (r2 * kotlin.math.sin(a)).toFloat()),
+                strokeWidth = s * 0.09f,
+            )
+        }
     }
 }
 
@@ -98,4 +191,31 @@ fun PinField(value: String, onValueChange: (String) -> Unit, label: String) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/** Pill switch: accent when on, dark grey when off, knob slides. */
+@Composable
+fun PillSwitch(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val t by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
+        label = "pill",
+    )
+    val track = androidx.compose.ui.graphics.lerp(Color(0xFF2A2A30), Accent, t)
+    Box(
+        Modifier
+            .size(width = 48.dp, height = 28.dp)
+            .clip(RoundedCornerShape(99.dp))
+            .background(if (enabled) track else track.copy(alpha = 0.4f))
+            .clickable(enabled = enabled) { onChange(!checked) }
+            .padding(3.dp),
+    ) {
+        Box(
+            Modifier
+                .offset(x = 20.dp * t)
+                .size(22.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(if (checked) Color(0xFF07131C) else Color(0xFF9A9AA6)),
+        )
+    }
 }

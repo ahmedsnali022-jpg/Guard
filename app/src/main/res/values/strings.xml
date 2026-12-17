@@ -143,4 +143,9 @@
     <string name="status_stores">Store installs</string>
     <string name="status_uninstall">Uninstall block</string>
     <string name="status_new_apps">New apps</string>
+    <string name="section_apps">Apps</string>
+    <string name="hide_blocked_desc">Also removes blocked apps from the launcher and the app list, so they cannot be opened by accident.</string>
+    <string name="protected_hint">Protected apps cannot be uninstalled while Guard is device owner. This does not stop them from running.</string>
+    <string name="dns_hint">A Private DNS hostname pins every lookup on the phone to that resolver, including on mobile data. While it is pinned, Guard\'s own rules never see a query.</string>
+    <string name="dns_off_hint">Off releases the pin and unlocks the setting, so Private DNS returns to Automatic and you can set it to Off in Settings.</string>
 </resources>
