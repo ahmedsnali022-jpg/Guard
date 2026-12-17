@@ -18,9 +18,11 @@ object BlockEngine {
         BlockMode.ALWAYS -> true
         BlockMode.SCHEDULE -> inWindow(rule, now)
         BlockMode.BUDGET -> {
-            val used = usedTodayMs(ctx, pkg)
-            // Without usage access there is no honest answer, so the budget does not fire.
-            used != null && used >= rule.minutes * 60_000L
+            val allowed = rule.minutes * 60_000L
+            // Our own monotonic count first; the system total only as a floor.
+            if (UsageClock.ownMs(ctx, pkg) >= allowed) return true
+            val system = systemUsedTodayMs(ctx, pkg)
+            system != null && system >= allowed
         }
     }
 
@@ -45,8 +47,8 @@ object BlockEngine {
 
     private fun previousDay(day: Int): Int = if (day == Calendar.SUNDAY) Calendar.SATURDAY else day - 1
 
-    /** Foreground time today, or null when usage access has not been granted. */
-    fun usedTodayMs(ctx: Context, pkg: String): Long? {
+    /** Foreground time today from the system, or null when usage access is missing. */
+    fun systemUsedTodayMs(ctx: Context, pkg: String): Long? {
         if (!usageAllowed(ctx)) return null
         val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return null
         val start = Calendar.getInstance().apply {

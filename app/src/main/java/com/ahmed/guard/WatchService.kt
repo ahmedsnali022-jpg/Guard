@@ -23,7 +23,7 @@ class WatchService : Service() {
         private const val ID = 41
         /** How long to sleep before the next check. Near zero work when nothing is due. */
         private const val IDLE_MS = 15 * 60_000L
-        private const val RUNNING_APP_MS = 20_000L
+        private const val RUNNING_APP_MS = 5_000L
 
         fun nextWait(ctx: Context): Long {
             val rules = AppRules.all(ctx)
@@ -41,6 +41,37 @@ class WatchService : Service() {
             } else {
                 IDLE_MS
             }
+        }
+
+        /** Feeds the usage clock from the system's own events, then answers who is in front. */
+        private fun trackUsage(ctx: Context, packages: Set<String>): Boolean {
+            val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return false
+            val end = System.currentTimeMillis()
+            val events = runCatching { usm.queryEvents(end - 120_000L, end) }.getOrNull() ?: return false
+            val event = android.app.usage.UsageEvents.Event()
+            var last: String? = null
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                when (event.eventType) {
+                    android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> {
+                        last = event.packageName
+                        if (packages.contains(event.packageName)) {
+                            UsageClock.markForeground(ctx, event.packageName)
+                        }
+                    }
+                    android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED,
+                    android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED -> {
+                        if (packages.contains(event.packageName)) {
+                            UsageClock.markBackground(ctx, event.packageName)
+                        }
+                    }
+                    android.app.usage.UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
+                        for (pkg in packages) UsageClock.markBackground(ctx, pkg)
+                        last = null
+                    }
+                }
+            }
+            return last != null && packages.contains(last)
         }
 
         private fun budgetedInForeground(ctx: Context, packages: Set<String>): Boolean {
@@ -148,6 +179,9 @@ class WatchService : Service() {
         if (ticker != null) return
         val t = Thread {
             while (running) {
+                val rules = AppRules.all(this)
+                val budgeted = rules.filterValues { it.mode == BlockMode.BUDGET }.keys
+                if (budgeted.isNotEmpty()) runCatching { trackUsage(this, budgeted) }
                 runCatching { BlockEngine.reconcile(this) }
                 val wait = nextWait(this)
                 try {
