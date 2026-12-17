@@ -72,9 +72,5 @@ jobs:
           NOTES
           gh release create "v$NAME" "Guard-$NAME.apk" --title "Guard $NAME" --notes-file notes.md
 
-      - name: Keep the APK as a build artifact too
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Guard-${{ steps.v.outputs.name }}
-          path: Guard-*.apk
+      # No artifact upload. Every push to main publishes a release and the release asset is
+      # what he installs; a second 18 MB copy per run only burned the Actions storage quota.
