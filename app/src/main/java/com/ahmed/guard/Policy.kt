@@ -158,8 +158,9 @@ object Policy {
         }
         restrict(dpm, admin, UserManager.DISALLOW_APPS_CONTROL, Store.bool(ctx, Store.BLOCK_APPS_CONTROL))
 
-        // 4. Store installs blocked while the store itself stays visible.
-        val blockStore = Store.bool(ctx, Store.BLOCK_STORE) && !windowOpen
+        // 4. Block: the one value that stops installs themselves. It also stops
+        // Play updates, which is why the 15 minute window exists.
+        val blockStore = Store.newAppAction(ctx) == Store.NEW_APP_BLOCK && !windowOpen
         restrict(dpm, admin, UserManager.DISALLOW_INSTALL_APPS, blockStore)
         if (!blockStore) takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_APPS)
         if (windowOpen) InstallWindow.schedule(ctx, Store.installWindowUntil(ctx))

@@ -57,6 +57,7 @@ import com.ahmed.guard.AppRule
 import com.ahmed.guard.AppRules
 import com.ahmed.guard.Attribution
 import com.ahmed.guard.BlockEngine
+import com.ahmed.guard.InstallWindow
 import com.ahmed.guard.Rules
 import com.ahmed.guard.DnsVpnService
 import com.ahmed.guard.Pin
@@ -75,7 +76,6 @@ val INSTALL_KEYS = listOf(
     Store.BLOCK_SIDELOAD,
     Store.BLOCK_STORE,
     Store.HIDE_STORES,
-    Store.AUTO_REMOVE_NEW,
     Store.BLOCK_ALL_UNINSTALL,
     Store.BLOCK_APPS_CONTROL,
 )
@@ -86,7 +86,6 @@ val SWITCHES = listOf(
     SwitchRow(Store.BLOCK_SIDELOAD, R.string.sw_block_sideload, R.string.sw_block_sideload_desc),
     SwitchRow(Store.BLOCK_STORE, R.string.sw_block_store, R.string.sw_block_store_desc),
     SwitchRow(Store.HIDE_STORES, R.string.sw_hide_stores, R.string.sw_hide_stores_desc),
-    SwitchRow(Store.AUTO_REMOVE_NEW, R.string.sw_auto_remove, R.string.sw_auto_remove_desc),
     SwitchRow(Store.BLOCK_USERS, R.string.sw_block_users, R.string.sw_block_users_desc),
     SwitchRow(Store.BLOCK_SAFE_MODE, R.string.sw_block_safe_mode, null),
     SwitchRow(Store.BLOCK_FACTORY_RESET, R.string.sw_block_factory_reset, null),
@@ -121,6 +120,8 @@ data class GuardState(
     val problems: List<String> = emptyList(),
     val ownerReport: List<Pair<String, String>> = emptyList(),
     val installWindowUntil: Long = 0L,
+    val installWindowMinutes: Long = 0L,
+    val newAppAction: String = "lock",
     val appRules: Map<String, AppRule> = emptyMap(),
     val usageAllowed: Boolean = false,
     val pinnedApps: Set<String> = emptySet(),
@@ -231,6 +232,8 @@ fun loadState(ctx: Context): GuardState {
             listOfNotNull(BlockEngine.clockNotice),
         ownerReport = Policy.ownerReport(ctx),
         installWindowUntil = Store.installWindowUntil(ctx),
+        installWindowMinutes = InstallWindow.minutesLeft(ctx),
+        newAppAction = Store.newAppAction(ctx),
         appRules = AppRules.all(ctx),
         usageAllowed = BlockEngine.usageAllowed(ctx),
         pinnedApps = Store.pinnedApps(ctx),
@@ -425,6 +428,35 @@ private fun Content(
         }
         item {
             ActionRow(
+                label = stringResource(R.string.new_apps_title),
+                sub = when (state.newAppAction) {
+                    Store.NEW_APP_OFF -> stringResource(R.string.new_apps_off_sub)
+                    Store.NEW_APP_BLOCK -> stringResource(R.string.new_apps_block_sub)
+                    Store.NEW_APP_REMOVE -> stringResource(R.string.new_apps_remove_sub)
+                    else -> stringResource(R.string.new_apps_lock_sub)
+                },
+                info = stringResource(R.string.new_apps_hint),
+                action = stringResource(R.string.change),
+                enabled = editable,
+                onClick = onPickNewAppAction,
+            )
+        }
+        if (state.newAppAction == Store.NEW_APP_BLOCK) {
+            item {
+                val left = state.installWindowMinutes
+                ActionRow(
+                    label = stringResource(R.string.allow_installs_title),
+                    sub = if (left > 0) stringResource(R.string.allow_installs_left, left)
+                    else stringResource(R.string.allow_installs_sub),
+                    info = stringResource(R.string.allow_installs_hint),
+                    action = stringResource(R.string.allow_installs_action),
+                    enabled = editable,
+                    onClick = onOpenInstallWindow,
+                )
+            }
+        }
+        item {
+            ActionRow(
                 label = stringResource(R.string.section_blocked),
                 sub = stringResource(
                     R.string.blocked_summary,
@@ -572,7 +604,7 @@ private fun Content(
                 note = if (waiting) stringResource(R.string.transfer_wait, fmt(state.transferReadyAt)) else null,
                 action = if (ready) stringResource(R.string.transfer_now) else stringResource(R.string.transfer_request),
                 enabled = if (ready) true else editable && state.transferReadyAt == 0L,
-                onClick = if (ready) onOpen else onRequest,
+                onClick = { if (ready) showTransfer = true else onRequestTransfer() },
             )
         }
         item {

@@ -34,13 +34,15 @@ class WatchService : Service() {
             }
             val scheduled = rules.filterValues { it.mode == BlockMode.SCHEDULE }.values
             val untilBoundary = nextBoundaryMs(scheduled)
-            return if (untilBoundary != null) {
+            val forRules = if (untilBoundary != null) {
                 // Wake at the window edge, then re-check shortly after in case the
                 // alarm landed a little early.
                 untilBoundary.coerceIn(5_000L, IDLE_MS) + 2_000L
             } else {
                 IDLE_MS
             }
+            // Watching for new apps means looking at the package list this often.
+            return if (NewApps.watching(ctx)) minOf(forRules, NewApps.POLL_MS) else forRules
         }
 
         /** Feeds the usage clock from the system's own events, then answers who is in front. */
@@ -112,7 +114,10 @@ class WatchService : Service() {
 
         fun needsWatch(ctx: Context): Boolean {
             val rules = AppRules.all(ctx).values
-            return rules.any { it.mode == BlockMode.BUDGET || it.mode == BlockMode.SCHEDULE }
+            val rulesNeed = rules.any { it.mode == BlockMode.BUDGET || it.mode == BlockMode.SCHEDULE }
+            // The new-apps watcher lives here too: it needs the runtime receiver
+            // and the 15 second package poll, not only the app rules.
+            return rulesNeed || NewApps.watching(ctx)
         }
 
         /** Starts or stops the watchdog to match what the rules need. */
@@ -156,6 +161,7 @@ class WatchService : Service() {
         }
         running = true
         Policy.watchError = null
+        registerInstallWatcher()
         startTicker()
     }
 
@@ -175,6 +181,17 @@ class WatchService : Service() {
         nm.createNotificationChannel(channel)
     }
 
+    /** The runtime receiver, which is the only way PACKAGE_ADDED reaches Guard. */
+    private var installReceiver: PackageReceiver? = null
+
+    private fun registerInstallWatcher() {
+        if (installReceiver != null) return
+        val filter = android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED)
+            .apply { addDataScheme("package") }
+        val receiver = PackageReceiver()
+        runCatching { registerReceiver(receiver, filter) }.onSuccess { installReceiver = receiver }
+    }
+
     private fun startTicker() {
         if (ticker != null) return
         val t = Thread {
@@ -183,6 +200,8 @@ class WatchService : Service() {
                 val budgeted = rules.filterValues { it.mode == BlockMode.BUDGET }.keys
                 if (budgeted.isNotEmpty()) runCatching { trackUsage(this, budgeted) }
                 runCatching { BlockEngine.reconcile(this) }
+                // The safety net: anything that arrived while the service was down.
+                runCatching { NewApps.poll(this) }
                 val wait = nextWait(this)
                 try {
                     Thread.sleep(wait)
@@ -209,6 +228,8 @@ class WatchService : Service() {
         running = false
         ticker?.interrupt()
         ticker = null
+        installReceiver?.let { runCatching { unregisterReceiver(it) } }
+        installReceiver = null
         super.onDestroy()
     }
 }

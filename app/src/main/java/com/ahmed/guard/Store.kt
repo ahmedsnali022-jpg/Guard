@@ -157,12 +157,46 @@ object Store {
     fun addAutoBlocked(ctx: Context, pkg: String, at: Long, action: String = "removed") =
         editSet(ctx, KEY_AUTO_BLOCKED) { it.add("$pkg|$at|$action") }
 
-    /** What to do with an app that appears while the watcher is on: "remove" or "lock". */
-    fun newAppAction(ctx: Context): String =
-        prefs(ctx).getString("new_app_action", null) ?: "remove"
+    /** Rewrites the outcome for a package already in the list, keeping its time. */
+    fun updateAutoBlocked(ctx: Context, pkg: String, action: String) {
+        val current = autoBlocked(ctx)
+        val existing = current.firstOrNull { it.first == pkg }
+        val at = existing?.second ?: System.currentTimeMillis()
+        val set = current.filter { it.first != pkg }
+            .map { "${it.first}|${it.second}|${it.third}" }
+            .toHashSet()
+        set.add("$pkg|$at|$action")
+        prefs(ctx).edit().putStringSet(KEY_AUTO_BLOCKED, set).commit()
+    }
+
+    const val NEW_APP_OFF = "off"
+    const val NEW_APP_BLOCK = "block"
+    const val NEW_APP_LOCK = "lock"
+    const val NEW_APP_REMOVE = "remove"
+
+    /**
+     * What happens to an app that arrives: off, block, lock or remove. One choice,
+     * one place. Older installs stored a boolean switch plus a remove/lock string,
+     * so both are read once to land on the matching value.
+     */
+    fun newAppAction(ctx: Context): String {
+        val p = prefs(ctx)
+        val stored = p.getString("new_app_action", null)
+        if (stored == NEW_APP_OFF || stored == NEW_APP_BLOCK ||
+            stored == NEW_APP_LOCK || stored == NEW_APP_REMOVE
+        ) {
+            return stored
+        }
+        if (p.getBoolean(BLOCK_STORE, false)) return NEW_APP_BLOCK
+        if (p.contains(AUTO_REMOVE_NEW) && !p.getBoolean(AUTO_REMOVE_NEW, true)) return NEW_APP_OFF
+        return NEW_APP_LOCK
+    }
 
     fun setNewAppAction(ctx: Context, action: String) {
-        prefs(ctx).edit().putString("new_app_action", action).commit()
+        prefs(ctx).edit()
+            .putString("new_app_action", action)
+            .putBoolean(BLOCK_STORE, action == NEW_APP_BLOCK)
+            .commit()
     }
 
     fun clearAutoBlocked(ctx: Context) {
@@ -190,9 +224,16 @@ object Store {
         prefs(ctx).edit().putBoolean(KEY_UNINSTALL_ALL, value).commit()
     }
 
-    /** Every installed package right now, used as the "what was here" snapshot. */
+    /**
+     * Every package on the phone, used as the "what was here" snapshot. Hidden
+     * packages are included on purpose: a hidden app does not answer a plain query,
+     * so leaving it out would make unhiding the store look like a new install.
+     */
     fun allPackages(ctx: Context): Set<String> = try {
-        ctx.packageManager.getInstalledApplications(0).map { it.packageName }.toSet()
+        ctx.packageManager
+            .getInstalledApplications(android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES)
+            .map { it.packageName }
+            .toSet()
     } catch (e: Exception) {
         emptySet()
     }
