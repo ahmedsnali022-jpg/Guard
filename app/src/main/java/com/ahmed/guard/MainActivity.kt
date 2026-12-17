@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.unit.sp
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +45,8 @@ class MainActivity : ComponentActivity() {
 
     /** Which rules screen is open: true for the global one, false for per app. */
     private var rulesGlobal by mutableStateOf(true)
+
+    private var showNewAppAction by mutableStateOf(false)
     private var screen by mutableStateOf(Screen.HOME)
     private var importMessage by mutableStateOf<String?>(null)
     private var tick by mutableStateOf(0)
@@ -204,6 +207,7 @@ class MainActivity : ComponentActivity() {
                         onRefresh = { reload() },
                         onOpenApps = { screen = Screen.APPS },
                         onOpenProtect = { screen = Screen.PROTECT },
+                        onPickNewAppAction = { showNewAppAction = true },
                         onOpenBatterySettings = {
                             Store.setBool(this, "battery_hint_done", true)
                             runCatching {
@@ -364,6 +368,37 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+                }
+
+                if (showNewAppAction) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showNewAppAction = false },
+                        title = { androidx.compose.material3.Text(getString(R.string.new_app_action_title)) },
+                        text = {
+                            androidx.compose.foundation.layout.Column {
+                                for (choice in listOf(
+                                    "remove" to getString(R.string.new_app_remove),
+                                    "lock" to getString(R.string.new_app_lock),
+                                )) {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            Store.setNewAppAction(this@MainActivity, choice.first)
+                                            showNewAppAction = false
+                                            reload()
+                                        },
+                                    ) {
+                                        androidx.compose.material3.Text(choice.second, fontSize = 16.sp)
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = { showNewAppAction = false }) {
+                                androidx.compose.material3.Text(getString(R.string.close))
+                            }
+                        },
+                    )
+                }
                 }
             }
         }

@@ -131,17 +131,25 @@ object Store {
     }
 
     /** Apps the new-install handler suspended: "package|timestamp". */
-    fun autoBlocked(ctx: Context): List<Pair<String, Long>> =
+    fun autoBlocked(ctx: Context): List<Triple<String, Long, String>> =
         (prefs(ctx).getStringSet(KEY_AUTO_BLOCKED, null) ?: emptySet())
             .mapNotNull { entry ->
-                val cut = entry.lastIndexOf('|')
-                if (cut <= 0) null
-                else entry.substring(0, cut) to (entry.substring(cut + 1).toLongOrNull() ?: 0L)
+                val parts = entry.split('|')
+                if (parts.size < 2) null
+                else Triple(parts[0], parts[1].toLongOrNull() ?: 0L, parts.getOrElse(2) { "removed" })
             }
             .sortedByDescending { it.second }
 
-    fun addAutoBlocked(ctx: Context, pkg: String, at: Long) =
-        editSet(ctx, KEY_AUTO_BLOCKED) { it.add("$pkg|$at") }
+    fun addAutoBlocked(ctx: Context, pkg: String, at: Long, action: String = "removed") =
+        editSet(ctx, KEY_AUTO_BLOCKED) { it.add("$pkg|$at|$action") }
+
+    /** What to do with an app that appears while the watcher is on: "remove" or "lock". */
+    fun newAppAction(ctx: Context): String =
+        prefs(ctx).getString("new_app_action", null) ?: "remove"
+
+    fun setNewAppAction(ctx: Context, action: String) {
+        prefs(ctx).edit().putString("new_app_action", action).commit()
+    }
 
     fun clearAutoBlocked(ctx: Context) {
         prefs(ctx).edit().remove(KEY_AUTO_BLOCKED).commit()

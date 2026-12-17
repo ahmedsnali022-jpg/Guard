@@ -116,7 +116,7 @@ data class GuardState(
     val dnsHost: String = "",
     val blockedApps: Set<String> = emptySet(),
     val hideBlocked: Boolean = false,
-    val autoBlocked: List<Pair<String, Long>> = emptyList(),
+    val autoBlocked: List<Triple<String, Long, String>> = emptyList(),
     val storeSummary: String = "",
     val problems: List<String> = emptyList(),
     val ownerReport: List<Pair<String, String>> = emptyList(),
@@ -278,6 +278,7 @@ fun GuardScreen(
     onClearInherited: () -> Unit = {},
     onOpenBatterySettings: () -> Unit = {},
     onOpenProtect: () -> Unit = {},
+    onPickNewAppAction: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -343,6 +344,7 @@ fun GuardScreen(
                 onClearInherited = onClearInherited,
                 onOpenBatterySettings = onOpenBatterySettings,
                 onOpenProtect = onOpenProtect,
+                onPickNewAppAction = onPickNewAppAction,
             )
             }
         }
@@ -378,6 +380,7 @@ private fun Content(
     onClearInherited: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenProtect: () -> Unit,
+    onPickNewAppAction: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -999,8 +1002,8 @@ private fun BlockedAppsCard(
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            for ((pkg, at) in state.autoBlocked.take(6)) {
-                Text("$pkg  ${fmt(at)}", color = TextDim, fontFamily = Mono, fontSize = 11.sp)
+            for ((pkg, at, action) in state.autoBlocked.take(6)) {
+                Text("$pkg  ·  $action  ·  ${fmt(at)}", color = TextDim, fontSize = 12.sp)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 SmallButton(stringResource(R.string.clear), onClearAuto, editable)

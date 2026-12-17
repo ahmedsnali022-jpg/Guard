@@ -214,4 +214,8 @@
     <string name="chip_no_uninstall">No uninstall</string>
     <string name="chip_perms_pinned">Permissions pinned</string>
     <string name="global_apps_control_desc">Applies to every app: stops another app\'s data being wiped or its permissions changed from Settings. There is no per-app version of this one, because Android offers it as a whole-device restriction.</string>
+    <string name="new_app_action_title">What happens to a new app</string>
+    <string name="new_app_remove">Remove: uninstalled straight away</string>
+    <string name="new_app_lock">Lock: suspended and left installed</string>
+    <string name="new_app_action_hint">Remove uninstalls the app silently. Lock suspends it and leaves it installed, so it can be restored. If the chosen one fails, Guard tries the other and says so in the list above. System apps cannot be uninstalled, so they are always locked.</string>
 </resources>
