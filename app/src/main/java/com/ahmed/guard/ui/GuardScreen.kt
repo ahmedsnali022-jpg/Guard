@@ -560,6 +560,7 @@ private fun Content(
                 mono = true,
                 action = stringResource(R.string.copy),
                 onAction = onCopyComponent,
+                stackValue = true,
             )
         }
         item {

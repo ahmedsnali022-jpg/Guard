@@ -17,12 +17,17 @@ val guardVersionCode = (project.findProperty("guardVersionCode") as String?)?.to
 val guardVersionName = (project.findProperty("guardVersionName") as String?)
     ?: versionProps.getProperty("versionName", "1.0")
 
-// The signing key is committed with the repo so every build after the first can
-// install over the previous one. Device owner cannot be uninstalled, so a
-// changing signature would strand the phone.
+// The signing key never lives in the repo. CI writes it from repository secrets
+// and points GUARD_KEYSTORE_PROPS at the properties file it created; a local build
+// may use keystore/keystore.properties, which is git-ignored.
 val keystoreProps = Properties().apply {
-    val file = rootProject.file("keystore/keystore.properties")
+    val envPath = System.getenv("GUARD_KEYSTORE_PROPS")
+    val file = if (envPath != null) java.io.File(envPath) else rootProject.file("keystore/keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
+}
+val signingStore: java.io.File? = keystoreProps.getProperty("storeFile")?.let {
+    val f = java.io.File(it)
+    if (f.isAbsolute) f else rootProject.file(it)
 }
 
 android {
@@ -38,9 +43,9 @@ android {
     }
 
     signingConfigs {
-        if (keystoreProps.getProperty("storeFile") != null) {
+        if (signingStore != null && signingStore.exists()) {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storeFile = signingStore
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
@@ -55,7 +60,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (keystoreProps.getProperty("storeFile") != null) {
+            if (signingStore != null && signingStore.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }

@@ -31,7 +31,7 @@ import com.ahmed.guard.R
  */
 private val LabelSize = 14.sp
 private val ValueSize = 15.sp
-private val LabelColumn = 150.dp
+private val LabelColumn = 158.dp
 private val RowMinHeight = 56.dp
 private val InfoGap = 6.dp
 
@@ -74,27 +74,51 @@ fun StatusRow(
     action: String? = null,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
+    /** For one long value: it gets its own line, still starting at the value column. */
+    stackValue: Boolean = false,
 ) {
     var showInfo by remember { mutableStateOf(false) }
     Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = RowMinHeight)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RowLabel(label) { showInfo = true }
+        if (stackValue) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RowLabel(label) { showInfo = true }
+                Spacer(Modifier.weight(1f))
+                if (action != null && onAction != null) {
+                    SmallButton(action, onAction, actionEnabled)
+                }
+            }
             Text(
                 value,
                 color = valueColor,
-                fontSize = ValueSize,
+                fontSize = 12.sp,
                 fontFamily = if (mono) Mono else Sans,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp + LabelColumn, end = 20.dp, top = 6.dp, bottom = 14.dp),
             )
-            if (action != null && onAction != null) {
-                Spacer(Modifier.width(12.dp))
-                SmallButton(action, onAction, actionEnabled)
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = RowMinHeight)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RowLabel(label) { showInfo = true }
+                Text(
+                    value,
+                    color = valueColor,
+                    fontSize = ValueSize,
+                    fontFamily = if (mono) Mono else Sans,
+                    modifier = Modifier.weight(1f),
+                )
+                if (action != null && onAction != null) {
+                    Spacer(Modifier.width(12.dp))
+                    SmallButton(action, onAction, actionEnabled)
+                }
             }
         }
         FlatDivider()

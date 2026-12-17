@@ -1,13 +1,4 @@
-.gradle/
-build/
-app/build/
-local.properties
-.idea/
-*.iml
-.DS_Store
-captures/
-.kotlin/
-!keystore/guard.jks
-!keystore/keystore.properties
-*.apk
-*.aab
+keystore/
+*.jks
+*.keystore
+keystore.properties

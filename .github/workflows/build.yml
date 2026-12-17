@@ -34,6 +34,25 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
 
+      - name: Set up the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.GUARD_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.GUARD_STORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ]; then
+            echo "::error::Signing secrets are missing: add GUARD_KEYSTORE_B64 and GUARD_STORE_PASSWORD in the repository settings."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing/guard-release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/signing/guard-release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=deviceowner"
+            echo "keyPassword=$STORE_PASSWORD"
+          } > "$RUNNER_TEMP/signing/keystore.properties"
+          echo "GUARD_KEYSTORE_PROPS=$RUNNER_TEMP/signing/keystore.properties" >> "$GITHUB_ENV"
+
       - name: Build signed release APK
         run: ./gradlew assembleRelease
 
