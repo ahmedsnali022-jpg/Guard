@@ -50,7 +50,7 @@ jobs:
           gh release create "v1.0.${{ github.run_number }}" \
             "Guard-1.0.${{ github.run_number }}.apk" \
             --title "Guard 1.0.${{ github.run_number }}" \
-            --notes "Guard for Ahmed. Install, open, then use Andoff's Transfer ownership with the code shown in the app."
+            --notes "Guard for Ahmed. 1) Install this APK. 2) Open Guard and tap Copy. 3) Andoff > Protection Features > Transfer ownership > paste > Transfer. 4) Guard takes ownership, clears Andoff lockdown, and enforces every switch. 5) Uninstall Andoff."
 
       - name: Keep the APK as a build artifact too
         if: always()

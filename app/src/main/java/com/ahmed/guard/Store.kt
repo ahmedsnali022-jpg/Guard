@@ -32,7 +32,7 @@ object Store {
     fun prefs(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun bool(ctx: Context, key: String, def: Boolean = false): Boolean =
+    fun bool(ctx: Context, key: String, def: Boolean = true): Boolean =
         prefs(ctx).getBoolean(key, def)
 
     fun setBool(ctx: Context, key: String, value: Boolean) {
