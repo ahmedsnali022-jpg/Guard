@@ -56,14 +56,19 @@ jobs:
         run: |
           NAME="${{ steps.v.outputs.name }}"
           cat > notes.md <<'NOTES'
-          Installs straight over 1.0.4. Same signing key, so just open the APK and it updates; no uninstall, no data loss.
+          Installs straight over 1.0.5 (and over 1.0.4). Same signing key: open the APK and it updates, no uninstall, nothing lost.
 
-          What changed in this build:
-          - Fixed the crash on launch. 1.0.4 stopped before drawing anything; the screen is now created before it reads settings.
-          - If Guard ever crashes again it writes the error to its own storage and shows it on the next open, with a Copy button.
+          New in 1.1.0:
+          - Rules: block or allow any domain, for the whole phone or for one app, added one at a time or imported from a list.
+          - Log: the last blocked lookups, with the app that asked and the rule that matched.
+          - Always-on VPN app: any installed VPN app can hold the slot, not only Guard.
+          - Private DNS: any DoT hostname, four presets, or off.
+          - Installs: block store installs, remove new apps within seconds, block uninstalling any app.
+          - Blocked apps: suspend an app so it cannot run, and optionally hide it.
+          - New look: pale bar, flat rows, explanations behind the small i.
 
-          First run, if ownership has not moved yet:
-          1) Install this APK. 2) Open Guard and tap Copy. 3) Andoff > Protection Features > Transfer ownership > paste > Transfer. 4) Guard takes ownership, clears Andoff lockdown, and applies every switch. 5) Uninstall Andoff only when you are sure you are staying.
+          If ownership has not moved yet:
+          1) Install this APK. 2) Open Guard and tap Copy. 3) Andoff > Protection Features > Transfer ownership > paste > Transfer. 4) Guard takes ownership, clears Andoff lockdown and applies the switches. 5) Uninstall Andoff only when you are sure you are staying.
           NOTES
           gh release create "v$NAME" "Guard-$NAME.apk" --title "Guard $NAME" --notes-file notes.md
 
