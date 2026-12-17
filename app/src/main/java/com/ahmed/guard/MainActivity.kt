@@ -168,6 +168,7 @@ class MainActivity : ComponentActivity() {
                         onOpenLog = { screen = Screen.LOG },
                         onSetVpnPackage = { pkg ->
                             if (canEdit() && pkg.isNotBlank()) {
+                                Store.setVpnLockOnly(this, false)
                                 Store.setVpnPackage(this, pkg)
                                 if (pkg == packageName) GuardApp.startFilter(this)
                                 else GuardApp.stopFilter(this)
@@ -177,6 +178,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onSetDnsHost = { host ->
                             if (canEdit()) {
+                                Store.setDnsLockOnly(this, false)
                                 val clean = Store.normalizeHost(host)
                                 Store.setDnsHost(this, clean ?: host.trim().lowercase())
                                 Policy.apply(this)
@@ -208,6 +210,22 @@ class MainActivity : ComponentActivity() {
                         onOpenApps = { screen = Screen.APPS },
                         onOpenProtect = { screen = Screen.PROTECT },
                         onPickNewAppAction = { showNewAppAction = true },
+                        onDnsLockOnly = {
+                            if (canEdit()) {
+                                Store.setDnsLockOnly(this, true)
+                                Store.setBool(this, Store.DNS_LOCK, true)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onVpnLockOnly = {
+                            if (canEdit()) {
+                                Store.setVpnLockOnly(this, true)
+                                Store.setBool(this, Store.VPN_LOCK, true)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
                         onOpenBatterySettings = {
                             Store.setBool(this, "battery_hint_done", true)
                             runCatching {

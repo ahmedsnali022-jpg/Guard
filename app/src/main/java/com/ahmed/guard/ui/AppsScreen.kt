@@ -107,6 +107,7 @@ fun AppsScreen(
         AppRuleDialog(
             name = name,
             current = current,
+            hasRule = rules.containsKey(pkg),
             manual = isManual,
             usageAllowed = usageAllowed,
             onSave = { mode, rule ->
@@ -134,12 +135,14 @@ private fun parseClock(text: String): Int? {
 private fun AppRuleDialog(
     name: String,
     current: AppRule,
+    hasRule: Boolean,
     manual: Boolean,
     usageAllowed: Boolean,
     onSave: (BlockMode, AppRule) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var mode by remember { mutableStateOf(if (manual) BlockMode.ALWAYS else current.mode) }
+    // Nothing is preselected unless the app already has a rule: the choice is his.
+    var mode by remember { mutableStateOf<BlockMode?>(if (manual) BlockMode.ALWAYS else if (hasRule) current.mode else null) }
     var start by remember { mutableStateOf(clock(current.start)) }
     var end by remember { mutableStateOf(clock(current.end)) }
     var days by remember { mutableStateOf(current.days) }
@@ -232,15 +235,17 @@ private fun AppRuleDialog(
         confirmButton = {
             TextButton(
                 modifier = Modifier.heightIn(min = 48.dp),
+                enabled = mode != null,
                 onClick = {
+                val chosen = mode ?: return@TextButton
                 val rule = AppRule(
-                    mode = mode,
+                    mode = chosen,
                     start = parseClock(start) ?: current.start,
                     end = parseClock(end) ?: current.end,
                     days = days,
                     minutes = minutes.toIntOrNull() ?: current.minutes,
                 )
-                onSave(mode, rule)
+                onSave(chosen, rule)
             }) { Text(stringResource(R.string.save), fontSize = 16.sp) }
         },
         dismissButton = {

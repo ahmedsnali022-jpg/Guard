@@ -218,4 +218,7 @@
     <string name="new_app_remove">Remove: uninstalled straight away</string>
     <string name="new_app_lock">Lock: suspended and left installed</string>
     <string name="new_app_action_hint">Remove uninstalls the app silently. Lock suspends it and leaves it installed, so it can be restored. If the chosen one fails, Guard tries the other and says so in the list above. System apps cannot be uninstalled, so they are always locked.</string>
+    <string name="lock_only">Lock only</string>
+    <string name="dns_lock_only_sub">Freeze Private DNS as it is now, without choosing a provider</string>
+    <string name="vpn_lock_only_sub">Freeze the always-on VPN slot as it is now, without choosing an app</string>
 </resources>

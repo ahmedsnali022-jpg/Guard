@@ -79,6 +79,7 @@ object Policy {
         // he picks, not only Guard.
         runCatching {
             val want = Store.bool(ctx, Store.VPN_LOCK)
+            val lockOnly = Store.vpnLockOnly(ctx)
             val target = Store.vpnPackage(ctx)
             val current = dpm.getAlwaysOnVpnPackage(admin)
             val lockdown = try {
@@ -87,7 +88,12 @@ object Policy {
                 false
             }
             when {
-                want && (current != target || lockdown) -> dpm.setAlwaysOnVpnPackage(admin, target, false)
+                // Lock only: keep whatever VPN is already the always-on one.
+                want && lockOnly && lockdown -> {
+                    if (current != null) dpm.setAlwaysOnVpnPackage(admin, current, false)
+                }
+                want && !lockOnly && (current != target || lockdown) ->
+                    dpm.setAlwaysOnVpnPackage(admin, target, false)
                 !want && current != null -> dpm.setAlwaysOnVpnPackage(admin, null, false)
             }
             if (want) dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
@@ -97,8 +103,12 @@ object Policy {
         // 2. Private DNS pinned to whatever DoT host he chose, then locked against changes.
         runCatching {
             val want = Store.bool(ctx, Store.DNS_LOCK)
+            val lockOnly = Store.dnsLockOnly(ctx)
             val host = Store.dnsHost(ctx)
-            if (want && host.isNotBlank()) {
+            if (want && lockOnly) {
+                // Freeze the setting as it is, without touching the provider.
+                dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+            } else if (want && host.isNotBlank()) {
                 val already = dpm.getGlobalPrivateDnsMode(admin) ==
                     DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
                     dpm.getGlobalPrivateDnsHost(admin) == host
@@ -442,13 +452,22 @@ object Policy {
         val admin = admin(ctx)
         val um = ctx.getSystemService(UserManager::class.java)
         return when (key) {
-            Store.VPN_LOCK -> dpm.getAlwaysOnVpnPackage(admin) == Store.vpnPackage(ctx) &&
+            Store.VPN_LOCK -> if (Store.vpnLockOnly(ctx)) {
                 !dpm.isAlwaysOnVpnLockdownEnabled(admin) &&
-                um.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
-            Store.DNS_LOCK -> dpm.getGlobalPrivateDnsMode(admin) ==
-                DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
-                dpm.getGlobalPrivateDnsHost(admin) == Store.dnsHost(ctx) &&
+                    um.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
+            } else {
+                dpm.getAlwaysOnVpnPackage(admin) == Store.vpnPackage(ctx) &&
+                    !dpm.isAlwaysOnVpnLockdownEnabled(admin) &&
+                    um.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
+            }
+            Store.DNS_LOCK -> if (Store.dnsLockOnly(ctx)) {
                 um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+            } else {
+                dpm.getGlobalPrivateDnsMode(admin) ==
+                    DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
+                    dpm.getGlobalPrivateDnsHost(admin) == Store.dnsHost(ctx) &&
+                    um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+            }
             // Not a device-policy restriction: the real test is whether the filter runs.
             Store.DNS_FILTER -> DnsVpnService.running
             Store.BLOCK_STORE -> um.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS)

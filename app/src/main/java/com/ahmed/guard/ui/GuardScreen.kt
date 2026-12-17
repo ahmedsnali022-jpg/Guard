@@ -279,6 +279,8 @@ fun GuardScreen(
     onOpenBatterySettings: () -> Unit = {},
     onOpenProtect: () -> Unit = {},
     onPickNewAppAction: () -> Unit = {},
+    onDnsLockOnly: () -> Unit = {},
+    onVpnLockOnly: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -345,6 +347,8 @@ fun GuardScreen(
                 onOpenBatterySettings = onOpenBatterySettings,
                 onOpenProtect = onOpenProtect,
                 onPickNewAppAction = onPickNewAppAction,
+                onDnsLockOnly = onDnsLockOnly,
+                onVpnLockOnly = onVpnLockOnly,
             )
             }
         }
@@ -381,6 +385,8 @@ private fun Content(
     onOpenBatterySettings: () -> Unit,
     onOpenProtect: () -> Unit,
     onPickNewAppAction: () -> Unit,
+    onDnsLockOnly: () -> Unit,
+    onVpnLockOnly: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -620,6 +626,10 @@ private fun Content(
                 onSetVpnPackage(it)
                 showVpn = false
             },
+            onLockOnly = {
+                onVpnLockOnly()
+                showVpn = false
+            },
             onDismiss = { showVpn = false },
         )
     }
@@ -631,6 +641,10 @@ private fun Content(
             editable = editable,
             onSet = {
                 onSetDnsHost(it)
+                showDns = false
+            },
+            onLockOnly = {
+                onDnsLockOnly()
                 showDns = false
             },
             onOff = {
@@ -1105,6 +1119,7 @@ private fun VpnPickerDialog(
     apps: List<Pair<String, String>>,
     current: String,
     onPick: (String) -> Unit,
+    onLockOnly: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -1112,6 +1127,11 @@ private fun VpnPickerDialog(
         title = { Text(stringResource(R.string.vpn_app_title)) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                ListRow(
+                    title = stringResource(R.string.lock_only),
+                    subtitle = stringResource(R.string.vpn_lock_only_sub),
+                    onClick = onLockOnly,
+                )
                 for ((pkg, name) in apps) {
                     ListRow(
                         title = name,
@@ -1137,13 +1157,13 @@ private fun DnsDialog(
     locked: Boolean,
     editable: Boolean,
     onSet: (String) -> Unit,
+    onLockOnly: () -> Unit,
     onOff: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var input by remember(current) { mutableStateOf(current) }
-    var selected by remember(current) {
-        mutableStateOf(DNS_PRESETS.firstOrNull { it.second == current }?.second)
-    }
+    var selected by remember(current) { mutableStateOf<String?>(null) }
+    var lockOnly by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dns_title)) },
@@ -1181,6 +1201,19 @@ private fun DnsDialog(
                         },
                     )
                 }
+                ListRow(
+                    title = stringResource(R.string.lock_only),
+                    subtitle = stringResource(R.string.dns_lock_only_sub),
+                    titleColor = if (lockOnly) Accent else Color.White,
+                    onClick = if (editable) ({ lockOnly = true; selected = null; input = current }) else null,
+                    trailing = {
+                        Text(
+                            if (lockOnly) "\u25CF" else "\u25CB",
+                            color = if (lockOnly) Accent else TextDim,
+                            fontSize = 18.sp,
+                        )
+                    },
+                )
                 if (locked) {
                     Text(
                         stringResource(R.string.dns_lock_banner),
@@ -1193,8 +1226,11 @@ private fun DnsDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSet(input.trim()) },
-                enabled = editable && input.isNotBlank() && input.trim().lowercase() != current,
+                onClick = { if (lockOnly) onLockOnly() else onSet(input.trim()) },
+                enabled = editable && (
+                    lockOnly ||
+                        (input.isNotBlank() && input.trim().lowercase() != current)
+                    ),
             ) { Text(stringResource(R.string.apply)) }
         },
         dismissButton = {

@@ -95,6 +95,20 @@ object Store {
         prefs(ctx).edit().putString(KEY_DNS_HOST, host).commit()
     }
 
+    /** Lock the setting without choosing a provider. */
+    fun dnsLockOnly(ctx: Context): Boolean = prefs(ctx).getBoolean("dns_lock_only", false)
+
+    fun setDnsLockOnly(ctx: Context, value: Boolean) {
+        prefs(ctx).edit().putBoolean("dns_lock_only", value).commit()
+    }
+
+    /** Lock the VPN slot without choosing an app. */
+    fun vpnLockOnly(ctx: Context): Boolean = prefs(ctx).getBoolean("vpn_lock_only", false)
+
+    fun setVpnLockOnly(ctx: Context, value: Boolean) {
+        prefs(ctx).edit().putBoolean("vpn_lock_only", value).commit()
+    }
+
     private val HOST = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 
     /** A DoT hostname: lowercase letters, digits and hyphens, at least one dot. */
