@@ -186,6 +186,12 @@ class MainActivity : ComponentActivity() {
                                 reload()
                             }
                         },
+                        onReapply = {
+                            if (canEdit()) {
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
                         onClearAutoBlocked = {
                             if (canEdit()) {
                                 Store.clearAutoBlocked(this)

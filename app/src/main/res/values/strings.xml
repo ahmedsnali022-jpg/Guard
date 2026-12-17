@@ -129,7 +129,7 @@
     <string name="dns_off">Off</string>
     <string name="dns_presets">Presets</string>
     <string name="sw_block_store">Block installs from the store</string>
-    <string name="sw_block_store_desc">Hides Play Store and any other store app on the phone, so nothing new can be installed from them. This also stops Play updates, because the system has no separate switch for new apps only.</string>
+    <string name="sw_block_store_desc">The store stays visible and can still be browsed, but nothing installs or updates: the system has no switch for new apps only, so Play updates stop too. Guard updates are also blocked while this is on, so turn it off before installing a new Guard build.</string>
     <string name="sw_auto_remove">Remove new apps within seconds</string>
     <string name="sw_auto_remove_desc">Leaves installs open, then suspends any app that was not on the phone when this was turned on. A new app lives for a few seconds before it stops working. Updates to apps already here are not touched.</string>
     <string name="sw_block_uninstall_all">Block uninstalling any app</string>
@@ -149,4 +149,11 @@
     <string name="dns_hint">A Private DNS hostname pins every lookup on the phone to that resolver, including on mobile data. While it is pinned, Guard\'s own rules never see a query.</string>
     <string name="dns_off_hint">Off releases the pin and unlocks the setting, so Private DNS returns to Automatic and you can set it to Off in Settings.</string>
     <string name="enforced_elsewhere">On, not set by Guard</string>
+    <string name="sw_hide_stores">Hide the store apps</string>
+    <string name="sw_hide_stores_desc">Removes Play Store and any other store app from the launcher and the app list. Nothing can be installed from an app that cannot be opened. Turn this off to get the icon back.</string>
+    <string name="reapply_title">Write the switches again</string>
+    <string name="reapply_sub_ok">Everything written, nothing failed</string>
+    <string name="reapply_sub_problems">%1$d calls failed, see Status</string>
+    <string name="reapply_hint">Reads every policy from the system and writes Guard\'s switches again. Use it after changing something outside Guard, or if a row looks stale.</string>
+    <string name="reapply_action">Re-apply</string>
 </resources>

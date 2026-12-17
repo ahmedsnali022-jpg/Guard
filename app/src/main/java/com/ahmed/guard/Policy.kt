@@ -21,6 +21,19 @@ object Policy {
     @Volatile
     var lastError: String? = null
 
+    private val applyFailures = java.util.Collections.synchronizedList(ArrayList<String>())
+    private val readFailures = java.util.Collections.synchronizedList(ArrayList<String>())
+
+    /** Every policy call that threw during the last apply, with its exception text. */
+    fun failures(): List<String> = synchronized(applyFailures) { applyFailures.toList() }
+
+    /** Every live read that threw since the screen was last built. */
+    fun readErrors(): List<String> = synchronized(readFailures) { readFailures.toList() }
+
+    fun beginRead() {
+        synchronized(readFailures) { readFailures.clear() }
+    }
+
     /** How many packages the global uninstall block has walked. */
     @Volatile
     var uninstallBlockedCount: Int = 0
@@ -52,6 +65,7 @@ object Policy {
         val admin = admin(ctx)
         val pkg = ctx.packageName
         lastError = null
+        synchronized(applyFailures) { applyFailures.clear() }
 
         // 1. Always-on VPN, lockdown ALWAYS false. The slot can hold any VPN app
         // he picks, not only Guard.
@@ -120,11 +134,14 @@ object Policy {
         }
         restrict(dpm, admin, UserManager.DISALLOW_APPS_CONTROL, Store.bool(ctx, Store.BLOCK_APPS_CONTROL))
 
-        // 4. Stores hidden, so nothing new installs from them. Updates stop too.
+        // 4. Store installs blocked while the store itself stays visible.
+        restrict(dpm, admin, UserManager.DISALLOW_INSTALL_APPS, Store.bool(ctx, Store.BLOCK_STORE))
+
+        // 4b. Optional: hide the store apps entirely.
         runCatching {
-            val want = Store.bool(ctx, Store.BLOCK_STORE)
+            val hide = Store.bool(ctx, Store.HIDE_STORES)
             for (store in Store.storePackages(ctx)) {
-                runCatching { dpm.setApplicationHidden(admin, store, want) }.onFailure { fail(store, it) }
+                runCatching { dpm.setApplicationHidden(admin, store, hide) }.onFailure { fail(store, it) }
             }
         }.onFailure { fail("Stores", it) }
 
@@ -196,6 +213,7 @@ object Policy {
         Log.w(TAG, what, e)
         val message = "${what}: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim()
         lastError = if (lastError == null) message else "${lastError}; $message"
+        synchronized(applyFailures) { applyFailures.add(message) }
     }
 
     // ---------- read-back ----------
@@ -214,7 +232,9 @@ object Policy {
         val live = try {
             liveEnforced(ctx, key)
         } catch (e: Exception) {
-            fail(key, e)
+            synchronized(readFailures) {
+                readFailures.add("$key: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim())
+            }
             false
         }
         return when {
@@ -239,8 +259,8 @@ object Policy {
                 um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
             // Not a device-policy restriction: the real test is whether the filter runs.
             Store.DNS_FILTER -> DnsVpnService.running
-            // The store switch works by hiding the store apps.
-            Store.BLOCK_STORE -> {
+            Store.BLOCK_STORE -> um.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS)
+            Store.HIDE_STORES -> {
                 val stores = Store.storePackages(ctx)
                 stores.isNotEmpty() && stores.all {
                     runCatching { dpm.isApplicationHidden(admin, it) }.getOrDefault(false)

@@ -71,6 +71,7 @@ val NETWORK_KEYS = listOf(Store.VPN_LOCK, Store.DNS_LOCK)
 val INSTALL_KEYS = listOf(
     Store.BLOCK_SIDELOAD,
     Store.BLOCK_STORE,
+    Store.HIDE_STORES,
     Store.AUTO_REMOVE_NEW,
     Store.BLOCK_ALL_UNINSTALL,
     Store.BLOCK_APPS_CONTROL,
@@ -81,6 +82,7 @@ val SWITCHES = listOf(
     SwitchRow(Store.DNS_LOCK, R.string.sw_dns_lock, R.string.sw_dns_lock_desc),
     SwitchRow(Store.BLOCK_SIDELOAD, R.string.sw_block_sideload, R.string.sw_block_sideload_desc),
     SwitchRow(Store.BLOCK_STORE, R.string.sw_block_store, R.string.sw_block_store_desc),
+    SwitchRow(Store.HIDE_STORES, R.string.sw_hide_stores, R.string.sw_hide_stores_desc),
     SwitchRow(Store.AUTO_REMOVE_NEW, R.string.sw_auto_remove, R.string.sw_auto_remove_desc),
     SwitchRow(Store.BLOCK_ALL_UNINSTALL, R.string.sw_block_uninstall_all, R.string.sw_block_uninstall_all_desc),
     SwitchRow(Store.BLOCK_USERS, R.string.sw_block_users, R.string.sw_block_users_desc),
@@ -114,6 +116,7 @@ data class GuardState(
     val hideBlocked: Boolean = false,
     val autoBlocked: List<Pair<String, Long>> = emptyList(),
     val storeSummary: String = "",
+    val problems: List<String> = emptyList(),
     val uninstallSummary: String = "",
     val installedApps: List<Pair<String, String>> = emptyList(),
     val rules: List<Rule> = emptyList(),
@@ -152,6 +155,7 @@ private fun vpnApps(ctx: Context): List<Pair<String, String>> {
 }
 
 fun loadState(ctx: Context): GuardState {
+    Policy.beginRead()
     val targets = ArrayList<Pair<String, String>>()
     try {
         val pm = ctx.packageManager
@@ -215,6 +219,7 @@ fun loadState(ctx: Context): GuardState {
         hideBlocked = Store.bool(ctx, Store.HIDE_BLOCKED, false),
         autoBlocked = Store.autoBlocked(ctx),
         storeSummary = Policy.storeSummary(ctx),
+        problems = Policy.failures() + Policy.readErrors(),
         uninstallSummary = Policy.uninstallSummary(ctx),
         rules = Rules.all(ctx),
         attribution = Attribution.summary(),
@@ -250,6 +255,7 @@ fun GuardScreen(
     onToggleBlocked: (String, Boolean) -> Unit = { _, _ -> },
     onToggleHideBlocked: (Boolean) -> Unit = {},
     onClearAutoBlocked: () -> Unit = {},
+    onReapply: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -307,6 +313,7 @@ fun GuardScreen(
                 onToggleBlocked = onToggleBlocked,
                 onToggleHideBlocked = onToggleHideBlocked,
                 onClearAutoBlocked = onClearAutoBlocked,
+                onReapply = onReapply,
             )
             }
         }
@@ -334,6 +341,7 @@ private fun Content(
     onToggleBlocked: (String, Boolean) -> Unit,
     onToggleHideBlocked: (Boolean) -> Unit,
     onClearAutoBlocked: () -> Unit,
+    onReapply: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -345,6 +353,18 @@ private fun Content(
     var showDns by remember { mutableStateOf(false) }
 
     LazyColumn(modifier = modifier.fillMaxWidth()) {
+        item {
+            ActionRow(
+                label = stringResource(R.string.reapply_title),
+                sub = if (state.problems.isEmpty()) stringResource(R.string.reapply_sub_ok)
+                else stringResource(R.string.reapply_sub_problems, state.problems.size),
+                info = stringResource(R.string.reapply_hint),
+                action = stringResource(R.string.reapply_action),
+                enabled = editable,
+                onClick = onReapply,
+            )
+        }
+
         item { SectionLabel(stringResource(R.string.section_apps)) }
         items(SWITCHES.filter { it.key in INSTALL_KEYS }) { row ->
             SwitchCard(row, state, editable, onToggle)
@@ -942,7 +962,9 @@ private fun StatusBlock(state: GuardState) {
         KeyValueRow(stringResource(R.string.status_dns), state.dns)
         KeyValueRow(stringResource(R.string.status_stores), state.storeSummary)
         KeyValueRow(stringResource(R.string.status_uninstall), state.uninstallSummary)
-        state.error?.let { KeyValueRow(stringResource(R.string.last_error), it, Danger) }
+        for (problem in state.problems) {
+            Text(problem, color = Danger, fontSize = 12.sp, fontFamily = Mono)
+        }
     }
     FlatDivider()
 }
