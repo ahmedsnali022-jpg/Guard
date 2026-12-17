@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,11 +33,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ahmed.guard.Blocklist
+import com.ahmed.guard.Attribution
+import com.ahmed.guard.Rules
 import com.ahmed.guard.DnsVpnService
 import com.ahmed.guard.Pin
 import com.ahmed.guard.Policy
 import com.ahmed.guard.R
+import com.ahmed.guard.Rule
 import com.ahmed.guard.Store
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,6 +76,9 @@ data class GuardState(
     val pinSet: Boolean = false,
     val transferTargets: List<Pair<String, String>> = emptyList(),
     val installedApps: List<Pair<String, String>> = emptyList(),
+    val rules: List<Rule> = emptyList(),
+    val attribution: String = "",
+    val attributionOk: Boolean = false,
 ) {
     val timeLocked: Boolean get() = lockUntil > System.currentTimeMillis()
 }
@@ -141,6 +147,9 @@ fun loadState(ctx: Context): GuardState {
         pinSet = Pin.isSet(ctx),
         transferTargets = targets,
         installedApps = apps,
+        rules = Rules.all(ctx),
+        attribution = Attribution.summary(),
+        attributionOk = Attribution.available(),
     )
 }
 
@@ -162,6 +171,8 @@ fun GuardScreen(
     onRequestTransfer: () -> Unit,
     onTransferTo: (String) -> Unit,
     onRelease: () -> Unit,
+    onOpenRules: () -> Unit,
+    onOpenLog: () -> Unit,
 ) {
     Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
         if (!unlocked && state.pinSet) {
@@ -179,6 +190,8 @@ fun GuardScreen(
                 onRequestTransfer = onRequestTransfer,
                 onTransferTo = onTransferTo,
                 onRelease = onRelease,
+                onOpenRules = onOpenRules,
+                onOpenLog = onOpenLog,
             )
         }
     }
@@ -197,6 +210,8 @@ private fun Content(
     onRequestTransfer: () -> Unit,
     onTransferTo: (String) -> Unit,
     onRelease: () -> Unit,
+    onOpenRules: () -> Unit,
+    onOpenLog: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -293,6 +308,43 @@ private fun Content(
 
         item { SectionLabel(stringResource(R.string.section_dns)) }
         item { DomainsCard(state, editable, onAddDomain, onRemoveDomain) }
+
+        item { SectionLabel(stringResource(R.string.section_rules)) }
+        item {
+            SectionCard {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.rules_title), color = TextMain, fontSize = 15.sp)
+                        Text(
+                            stringResource(R.string.rules_count, state.rules.size),
+                            color = TextDim,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    SmallButton(stringResource(R.string.open), onOpenRules)
+                }
+                HorizontalDivider(color = Line)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.log_title), color = TextMain, fontSize = 15.sp)
+                        Text(
+                            stringResource(R.string.blocked_count_label, com.ahmed.guard.RequestLog.blockedTotal.get()),
+                            color = TextDim,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    SmallButton(stringResource(R.string.open), onOpenLog)
+                }
+            }
+        }
 
         item { SectionLabel(stringResource(R.string.section_lock)) }
         item {
@@ -570,7 +622,7 @@ private fun AppPickerDialog(
         text = {
             Column {
                 Text(stringResource(R.string.app_picker_hint), color = TextDim, fontSize = 12.sp)
-                LazyColumn(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp).padding(top = 8.dp)) {
                     items(apps) { (pkg, name) ->
                         Row(
                             Modifier.fillMaxWidth(),

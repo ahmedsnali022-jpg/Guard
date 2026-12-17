@@ -1,36 +1,58 @@
 package com.ahmed.guard
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
-import android.content.Intent
-import android.net.VpnService
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ahmed.guard.ui.GuardScreen
 import com.ahmed.guard.ui.GuardTheme
+import com.ahmed.guard.ui.LogEntryView
+import com.ahmed.guard.ui.LogScreen
+import com.ahmed.guard.ui.RulesScreen
 import com.ahmed.guard.ui.loadState
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Whether the PIN has been entered for this session. */
 object Session {
     var unlocked by mutableStateOf(false)
 }
 
+private enum class Screen { HOME, RULES, LOG }
+
 class MainActivity : ComponentActivity() {
 
     private var state by mutableStateOf(loadState(this))
+    private var screen by mutableStateOf(Screen.HOME)
+    private var importMessage by mutableStateOf<String?>(null)
+    private var tick by mutableStateOf(0)
 
-    private val vpnConsent =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == Activity.RESULT_OK) GuardApp.startFilter(this)
+    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+    private val importLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            val text = runCatching {
+                contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            importMessage = if (text == null) {
+                "Could not read that file"
+            } else {
+                RuleImport.importText(this, text).summary()
+            }
+            reload()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,77 +61,147 @@ class MainActivity : ComponentActivity() {
         Session.unlocked = !Pin.isSet(this)
         setContent {
             GuardTheme {
-                GuardScreen(
-                    state = state,
-                    unlocked = Session.unlocked,
-                    onUnlock = { pin ->
-                        val result = Pin.check(this, pin)
-                        if (result is Pin.Result.Ok) {
-                            Session.unlocked = true
-                            state = loadState(this)
-                        }
-                        result
-                    },
-                    onToggle = { key, value ->
-                        if (canEdit()) {
-                            Store.setBool(this, key, value)
-                            Policy.apply(this)
-                            if (key == Store.DNS_FILTER) {
-                                if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
+                LaunchedEffect(screen) {
+                    while (screen == Screen.LOG) {
+                        delay(2000)
+                        tick++
+                    }
+                }
+                BackHandler(enabled = screen != Screen.HOME) {
+                    screen = Screen.HOME
+                    importMessage = null
+                }
+                when (screen) {
+                    Screen.HOME -> GuardScreen(
+                        state = state,
+                        unlocked = Session.unlocked,
+                        onUnlock = { pin ->
+                            val result = Pin.check(this, pin)
+                            if (result is Pin.Result.Ok) {
+                                Session.unlocked = true
+                                reload()
                             }
-                            state = loadState(this)
-                        }
-                    },
-                    onAddDomain = { input ->
-                        val domain = Store.normalizeDomain(input)
-                        if (domain == null || !canEdit()) {
-                            false
-                        } else {
-                            Store.addDomains(this, listOf(domain))
-                            state = loadState(this)
-                            true
-                        }
-                    },
-                    onRemoveDomain = { domain ->
-                        if (canEdit()) {
-                            Store.removeDomain(this, domain)
-                            state = loadState(this)
-                        }
-                    },
-                    onToggleProtected = { pkg, on ->
-                        if (canEdit()) {
-                            if (on) Store.protect(this, pkg) else Store.unprotect(this, pkg)
-                            Policy.apply(this)
-                            state = loadState(this)
-                        }
-                    },
-                    onSetPin = { pin ->
-                        if (pin.length >= 4) {
-                            Pin.set(this, pin)
-                            Session.unlocked = true
-                            state = loadState(this)
-                        }
-                    },
-                    onLockFor = { millis ->
-                        if (canEdit()) {
-                            Store.setLockUntil(this, System.currentTimeMillis() + millis)
-                            state = loadState(this)
-                        }
-                    },
-                    onCopyComponent = {
-                        val clipboard = getSystemService(ClipboardManager::class.java)
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Guard admin", Policy.adminComponent(this)))
-                        toast(getString(R.string.copied))
-                    },
-                    onRequestTransfer = {
-                        if (canEdit()) {
-                            Store.setTransferReadyAt(this, System.currentTimeMillis() + 60L * 60L * 1000L)
-                            state = loadState(this)
-                        }
-                    },
-                    onTransferTo = { component -> transferTo(component) },
-                    onRelease = { release() },
-                )
+                            result
+                        },
+                        onToggle = { key, value ->
+                            if (canEdit()) {
+                                Store.setBool(this, key, value)
+                                Policy.apply(this)
+                                if (key == Store.DNS_FILTER) {
+                                    if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
+                                }
+                                reload()
+                            }
+                        },
+                        onAddDomain = { input ->
+                            val domain = Store.normalizeDomain(input)
+                            if (domain == null || !canEdit()) {
+                                false
+                            } else {
+                                Store.addDomains(this, listOf(domain))
+                                reload()
+                                true
+                            }
+                        },
+                        onRemoveDomain = { domain ->
+                            if (canEdit()) {
+                                Store.removeDomain(this, domain)
+                                reload()
+                            }
+                        },
+                        onToggleProtected = { pkg, on ->
+                            if (canEdit()) {
+                                if (on) Store.protect(this, pkg) else Store.unprotect(this, pkg)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onSetPin = { pin ->
+                            if (pin.length >= 4) {
+                                Pin.set(this, pin)
+                                Session.unlocked = true
+                                reload()
+                            }
+                        },
+                        onLockFor = { millis ->
+                            if (canEdit()) {
+                                Store.setLockUntil(this, System.currentTimeMillis() + millis)
+                                reload()
+                            }
+                        },
+                        onCopyComponent = { copyComponent() },
+                        onRequestTransfer = {
+                            if (canEdit()) {
+                                Store.setTransferReadyAt(this, System.currentTimeMillis() + 60L * 60L * 1000L)
+                                reload()
+                            }
+                        },
+                        onTransferTo = { component -> transferTo(component) },
+                        onRelease = { release() },
+                        onOpenRules = { screen = Screen.RULES },
+                        onOpenLog = { screen = Screen.LOG },
+                    )
+
+                    Screen.RULES -> RulesScreen(
+                        rules = state.rules,
+                        apps = state.installedApps,
+                        editable = canEdit(),
+                        dnsLockOn = Store.bool(this, Store.DNS_LOCK),
+                        attribution = state.attribution,
+                        attributionOk = state.attributionOk,
+                        importResult = importMessage,
+                        onBack = {
+                            screen = Screen.HOME
+                            importMessage = null
+                        },
+                        onAdd = { action, scope, pattern ->
+                            val normalized = Rules.normalizePattern(pattern)
+                            if (normalized == null || !canEdit()) {
+                                false
+                            } else {
+                                Rules.add(this, Rule(action, scope, normalized))
+                                reload()
+                                true
+                            }
+                        },
+                        onDelete = { rule ->
+                            if (canEdit()) {
+                                Rules.remove(this, rule)
+                                reload()
+                            }
+                        },
+                        onImport = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
+                        onTurnOffDnsLock = {
+                            if (canEdit()) {
+                                Store.setBool(this, Store.DNS_LOCK, false)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                    )
+
+                    Screen.LOG -> {
+                        tick
+                        LogScreen(
+                            entries = RequestLog.snapshot().map {
+                                LogEntryView(
+                                    host = it.host,
+                                    app = it.app,
+                                    layer = it.layer,
+                                    pattern = it.pattern,
+                                    time = timeFormat.format(Date(it.time)),
+                                )
+                            },
+                            blocked = RequestLog.blockedTotal.get(),
+                            allowed = RequestLog.allowedTotal.get(),
+                            onBack = { screen = Screen.HOME },
+                            onClear = {
+                                RequestLog.clear()
+                                reload()
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -118,7 +210,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Policy.apply(this)
         GuardApp.startFilter(this)
-        state = loadState(this)
+        reload()
     }
 
     /** Leaving the app locks it again: the PIN is asked on the next open. */
@@ -127,8 +219,18 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    private fun reload() {
+        state = loadState(this)
+    }
+
     private fun canEdit(): Boolean =
         Session.unlocked && Policy.isDeviceOwner(this) && !Store.isTimeLocked(this)
+
+    private fun copyComponent() {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("Guard admin", Policy.adminComponent(this)))
+        toast(getString(R.string.copied))
+    }
 
     private fun transferTo(component: String) {
         if (!Policy.isDeviceOwner(this)) return
@@ -140,7 +242,7 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             toast("Transfer failed: ${e.javaClass.simpleName}")
         }
-        state = loadState(this)
+        reload()
     }
 
     private fun release() {
@@ -155,16 +257,10 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             toast("Release failed: ${e.javaClass.simpleName}")
         }
-        state = loadState(this)
+        reload()
     }
 
     private fun toast(text: String) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
-    }
-
-    /** Starts the filter after the one-time system consent dialog. */
-    fun requestFilterConsent() {
-        val consent = VpnService.prepare(this)
-        if (consent != null) vpnConsent.launch(consent) else GuardApp.startFilter(this)
     }
 }

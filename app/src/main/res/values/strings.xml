@@ -84,4 +84,36 @@
 
     <string name="close">Close</string>
     <string name="need_pin_first">Set a PIN first.</string>
+
+    <string name="section_rules">Network rules</string>
+    <string name="rules_title">Network rules</string>
+    <string name="rules_count">%1$d rules</string>
+    <string name="rules_hint">A plain name covers the domain and every subdomain. * matches anything except a dot, ** matches anything. Allow beats Block. A rule for one app beats a rule for all apps.</string>
+    <string name="rules_all_apps">All apps</string>
+    <string name="rules_per_app">Per app</string>
+    <string name="add_rule">Add rule</string>
+    <string name="pattern_hint">Host, e.g. example.com or *.example.com</string>
+    <string name="all_apps">All apps</string>
+    <string name="choose_app">Choose app</string>
+    <string name="for_app">For: %1$s</string>
+    <string name="block">Block</string>
+    <string name="allow">Allow</string>
+    <string name="delete">Delete</string>
+    <string name="import_file">Import file</string>
+    <string name="rule_invalid">That is not a usable pattern.</string>
+    <string name="no_rules">No rules yet.</string>
+    <string name="attribution">Attribution</string>
+    <string name="attribution_unavailable">This phone does not name the app behind a lookup (the manufacturer enabled enforceDnsUid), so per-app rules cannot fire. Global rules still work.</string>
+    <string name="dns_lock_banner">Rules are not applied while Private DNS is locked to NextDNS: queries go straight to NextDNS over DoT and never reach Guard's filter.</string>
+    <string name="turn_off_dns_lock">Use Guard's rules instead</string>
+    <string name="webview_note">Pages inside an app's WebView count as that app. To restrict them, add a rule for the app that shows them.</string>
+    <string name="log_title">Recent requests</string>
+    <string name="log_empty">Nothing blocked yet.</string>
+    <string name="clear">Clear</string>
+    <string name="back">Back</string>
+    <string name="open">Open</string>
+    <string name="blocked_count">Blocked</string>
+    <string name="allowed_count">Allowed</string>
+    <string name="blocked_count_label">%1$d blocked</string>
+    <string name="import_done">%1$s</string>
 </resources>

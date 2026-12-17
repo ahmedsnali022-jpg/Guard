@@ -3,6 +3,7 @@ package com.ahmed.guard
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
@@ -31,6 +32,7 @@ class DnsVpnService : VpnService() {
         const val VPN_ADDRESS = "10.111.222.1"
         const val VPN_DNS = "10.111.222.2"
         private const val PREF_DOMAINS = "domains"
+        private const val PREF_RULES = "rules"
         private const val MTU = 16384
         private const val TAG = "guard.vpn"
 
@@ -47,13 +49,15 @@ class DnsVpnService : VpnService() {
     private var active = false
 
     @Volatile
-    private var blocklist = Blocklist(emptySet())
+    private var rules: RuleSet = RuleSet.EMPTY
+
+    private val cm: ConnectivityManager by lazy { getSystemService(ConnectivityManager::class.java) }
 
     private val pool = Executors.newFixedThreadPool(8)
     private val upstream = Upstream()
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == PREF_DOMAINS) reload()
+        if (key == PREF_DOMAINS || key == PREF_RULES) reload()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -82,7 +86,7 @@ class DnsVpnService : VpnService() {
     }
 
     private fun reload() {
-        blocklist = Blocklist(Store.domains(this) + Blocklist.LOOPHOLES)
+        rules = Rules.build(this)
     }
 
     private fun startTunnel() {
@@ -171,8 +175,33 @@ class DnsVpnService : VpnService() {
         }
     }
 
+    private class Decision(val action: Action, val layer: String, val pattern: String?, val app: String)
+
+    private fun decide(q: DnsPacket.Query): Decision {
+        val uid = Attribution.uidOf(cm, q.srcIp, q.srcPort, q.dstIp, q.dstPort)
+        val packages = if (uid > 0) Attribution.packagesFor(this, uid) else emptyList()
+        val app = if (uid > 0) Attribution.label(this, uid) else "system"
+        val verdict = rules.verdict(q.name, packages)
+        return Decision(verdict.action, verdict.layer, verdict.pattern, app)
+    }
+
     private fun answer(q: DnsPacket.Query, output: FileOutputStream) {
-        val blocked = blocklist.isBlocked(q.name)
+        val decision = decide(q)
+        val blocked = decision.action == Action.BLOCK
+        if (blocked) {
+            RequestLog.blockedTotal.incrementAndGet()
+            RequestLog.add(
+                LogEntry(
+                    time = System.currentTimeMillis(),
+                    host = q.name,
+                    app = decision.app,
+                    layer = decision.layer,
+                    pattern = decision.pattern,
+                )
+            )
+        } else {
+            RequestLog.allowedTotal.incrementAndGet()
+        }
         val dns: ByteArray =
             (if (blocked) DnsPacket.nxdomain(q.dns) else upstream.resolve(this, q.dns)) ?: return
 
