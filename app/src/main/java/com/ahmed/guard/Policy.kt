@@ -120,16 +120,14 @@ object Policy {
         // 3. Install restrictions. Off means all three are cleared, whoever set them.
         val windowOpen = Store.installWindowOpen(ctx)
         val blockSideload = Store.bool(ctx, Store.BLOCK_SIDELOAD) && !windowOpen
+        // The outside-store switch is deliberately narrow: Play keeps working.
         restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, blockSideload)
-        if (Build.VERSION.SDK_INT >= 29) {
-            restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, blockSideload)
-        }
         if (!blockSideload) {
             takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
-            if (Build.VERSION.SDK_INT >= 29) {
-                takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY)
-            }
         }
+        // The "all installs" switch is the only broad one, and it is cleared whenever it is off.
+        restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, false)
+        takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY)
         val blockUsers = Store.bool(ctx, Store.BLOCK_USERS)
         restrict(dpm, admin, UserManager.DISALLOW_ADD_USER, blockUsers)
         restrict(dpm, admin, UserManager.DISALLOW_ADD_MANAGED_PROFILE, blockUsers)
@@ -158,8 +156,17 @@ object Policy {
         // 4b. Optional: hide the store apps entirely.
         runCatching {
             val hide = Store.bool(ctx, Store.HIDE_STORES) && !windowOpen
-            for (store in Store.storePackages(ctx)) {
+            // A hidden package disappears from package queries, so the known list is
+            // what makes turning the switch off able to find it again.
+            val stores = Store.knownStores(ctx)
+            if (hide) Store.rememberStores(ctx, stores)
+            for (store in stores) {
                 runCatching { dpm.setApplicationHidden(admin, store, hide) }.onFailure { fail(store, it) }
+                if (!hide) {
+                    // It may also have been suspended, by Guard or by whoever owned the phone before.
+                    runCatching { dpm.setPackagesSuspended(admin, arrayOf(store), false) }
+                        .onFailure { fail(store, it) }
+                }
             }
         }.onFailure { fail("Stores", it) }
 
@@ -237,6 +244,10 @@ object Policy {
         }
         runCatching { dpm.setGlobalPrivateDnsModeOpportunistic(admin) }.onFailure { fail("Private DNS", it) }
         runCatching { BlockEngine.releaseAll(ctx) }.onFailure { fail("Suspended apps", it) }
+        for (store in Store.knownStores(ctx)) {
+            runCatching { dpm.setApplicationHidden(admin, store, false) }.onFailure { fail(store, it) }
+            runCatching { dpm.setPackagesSuspended(admin, arrayOf(store), false) }.onFailure { fail(store, it) }
+        }
         val packages = runCatching {
             ctx.packageManager.getInstalledApplications(0).map { it.packageName }
         }.getOrDefault(emptyList())

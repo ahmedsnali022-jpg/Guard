@@ -128,8 +128,8 @@
     <string name="apply">Apply</string>
     <string name="dns_off">Off</string>
     <string name="dns_presets">Presets</string>
-    <string name="sw_block_store">Block installs from the store</string>
-    <string name="sw_block_store_desc">The store stays visible and can still be browsed, but nothing installs or updates: the system has no switch for new apps only, so Play updates stop too. Guard updates are also blocked while this is on, so turn it off before installing a new Guard build.</string>
+    <string name="sw_block_store">Block all installs</string>
+    <string name="sw_block_store_desc">Covers the store, APK files and adb: nothing installs and nothing updates. It overrides the outside-store switch while it is on. There is no store-only block in Android; hiding the store is the separate switch below. Guard\'s own updates need this off, or the update window.</string>
     <string name="sw_auto_remove">Remove new apps within seconds</string>
     <string name="sw_auto_remove_desc">Leaves installs open, then suspends any app that was not on the phone when this was turned on. A new app lives for a few seconds before it stops working. Updates to apps already here are not touched.</string>
     <string name="sw_block_uninstall_all">Block uninstalling any app</string>

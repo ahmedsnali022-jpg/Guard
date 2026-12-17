@@ -175,6 +175,20 @@ object Store {
         emptySet()
     }
 
+    private const val KEY_STORES = "known_stores"
+
+    /** Store packages we have hidden before, so they can be found again while hidden. */
+    fun knownStores(ctx: Context): List<String> {
+        val stored = prefs(ctx).getStringSet(KEY_STORES, null)?.toList() ?: emptyList()
+        return (stored + storePackages(ctx)).distinct()
+    }
+
+    fun rememberStores(ctx: Context, packages: List<String>) {
+        val current = prefs(ctx).getStringSet(KEY_STORES, null)?.toMutableSet() ?: mutableSetOf()
+        current.addAll(packages)
+        prefs(ctx).edit().putStringSet(KEY_STORES, current).commit()
+    }
+
     /** Apps that can install other apps: Play Store and any other market app. */
     fun storePackages(ctx: Context): List<String> {
         val found = ArrayList<String>()
