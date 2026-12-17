@@ -1,4 +1,4 @@
-package app.gedachtgemacht.riegel
+package com.ahmed.guard
 
 import android.content.Context
 import android.net.ConnectivityManager

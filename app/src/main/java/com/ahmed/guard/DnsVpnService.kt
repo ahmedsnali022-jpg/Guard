@@ -1,4 +1,4 @@
-package app.gedachtgemacht.riegel
+package com.ahmed.guard
 
 import android.content.Intent
 import android.content.SharedPreferences
@@ -16,17 +16,23 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
- * Lokaler DNS-Filter. Es wird nur die eigene DNS-Adresse durch den Tunnel geleitet,
- * der restliche Verkehr läuft ganz normal. Nichts verlässt das Gerät über fremde Server.
+ * Local DNS filter. Only its own DNS address is routed through the tunnel;
+ * every other byte of traffic takes the normal path. Blocked names get
+ * NXDOMAIN, allowed ones are forwarded to the real network's resolvers.
+ *
+ * Always-on VPN is configured with lockdown OFF, so this service carries DNS
+ * and nothing else. That is deliberate: with lockdown on, a DNS-only tunnel
+ * would cut every other connection on the phone.
  */
 class DnsVpnService : VpnService() {
 
     companion object {
-        const val ACTION_STOP = "app.gedachtgemacht.riegel.action.STOP"
+        const val ACTION_STOP = "com.ahmed.guard.action.STOP"
         const val VPN_ADDRESS = "10.111.222.1"
         const val VPN_DNS = "10.111.222.2"
+        private const val PREF_DOMAINS = "domains"
         private const val MTU = 16384
-        private const val TAG = "riegel.vpn"
+        private const val TAG = "guard.vpn"
 
         @Volatile
         var running = false
@@ -37,19 +43,22 @@ class DnsVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     private var worker: Thread? = null
 
-    @Volatile private var active = false
-    @Volatile private var blocklist = Blocklist(emptySet())
+    @Volatile
+    private var active = false
+
+    @Volatile
+    private var blocklist = Blocklist(emptySet())
 
     private val pool = Executors.newFixedThreadPool(8)
     private val upstream = Upstream()
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == Store.KEY_DOMAINS) reload()
+        if (key == PREF_DOMAINS) reload()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            // Als Device Owner bleibt der Filter an, egal wer das Stoppen anfordert.
+            // As device owner the filter stays on, whoever asks for it to stop.
             if (!Policy.isDeviceOwner(this)) {
                 shutdown()
                 stopSelf()
@@ -83,14 +92,14 @@ class DnsVpnService : VpnService() {
             Store.prefs(this).registerOnSharedPreferenceChangeListener(prefListener)
 
             val builder = Builder()
-                .setSession("riegel.")
+                .setSession("Guard")
                 .addAddress(VPN_ADDRESS, 32)
                 .addDnsServer(VPN_DNS)
                 .addRoute(VPN_DNS, 32)
                 .setMtu(MTU)
                 .setBlocking(false)
                 .setMetered(false)
-            // Eigene Anfragen an die echten DNS-Server gehen am Tunnel vorbei.
+            // Guard's own lookups go past the tunnel, straight to the real resolvers.
             try {
                 builder.addDisallowedApplication(packageName)
             } catch (e: PackageManager.NameNotFoundException) {
@@ -111,7 +120,7 @@ class DnsVpnService : VpnService() {
             tun = pfd
             active = true
             running = true
-            worker = Thread({ readLoop(pfd) }, "riegel-dns").also { it.start() }
+            worker = Thread({ readLoop(pfd) }, "guard-dns").also { it.start() }
         }
     }
 
@@ -150,7 +159,6 @@ class DnsVpnService : VpnService() {
                 if ((revents and (OsConstants.POLLERR or OsConstants.POLLHUP or OsConstants.POLLNVAL)) != 0) break
                 if ((revents and OsConstants.POLLIN) == 0) continue
 
-                // Nicht blockierend: liefert 0, sobald nichts mehr anliegt.
                 while (active) {
                     val n = input.read(buf)
                     if (n <= 0) break

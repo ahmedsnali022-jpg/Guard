@@ -1,4 +1,4 @@
-package app.gedachtgemacht.riegel
+package com.ahmed.guard
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

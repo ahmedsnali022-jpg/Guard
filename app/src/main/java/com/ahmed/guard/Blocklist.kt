@@ -1,4 +1,4 @@
-package app.gedachtgemacht.riegel
+package com.ahmed.guard
 
 /** Eine gesperrte Domain sperrt immer auch alle Subdomains. */
 class Blocklist(private val domains: Set<String>) {

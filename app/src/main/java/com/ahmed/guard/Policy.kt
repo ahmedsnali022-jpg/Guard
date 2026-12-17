@@ -1,0 +1,202 @@
+package com.ahmed.guard
+
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.os.Build
+import android.os.UserManager
+import android.util.Log
+
+/**
+ * Every policy Guard enforces as device owner, and the read-back of what the
+ * system actually applied. apply() is idempotent and is called on every launch,
+ * on boot, and the moment ownership arrives.
+ */
+object Policy {
+    private const val TAG = "guard.policy"
+
+    /** Ahmed's NextDNS configuration. Private DNS is pinned to it when the DNS lock is on. */
+    const val NEXTDNS_HOST = "5f89c5.dns.nextdns.io"
+
+    private const val ADD_CLONE_PROFILE = "no_add_clone_profile"     // Android 14
+    private const val ADD_PRIVATE_PROFILE = "no_add_private_profile" // Android 15
+
+    @Volatile
+    var lastError: String? = null
+
+    fun admin(ctx: Context): ComponentName = ComponentName(ctx, GuardAdmin::class.java)
+
+    fun dpm(ctx: Context): DevicePolicyManager =
+        ctx.getSystemService(DevicePolicyManager::class.java)
+
+    fun isDeviceOwner(ctx: Context): Boolean = try {
+        dpm(ctx).isDeviceOwnerApp(ctx.packageName)
+    } catch (e: Exception) {
+        false
+    }
+
+    /** The component string Ahmed pastes into Andoff's Transfer ownership. */
+    fun adminComponent(ctx: Context): String =
+        "${ctx.packageName}/${GuardAdmin::class.java.name}"
+
+    /**
+     * Applies every switch. The VPN is handled first: Andoff's lockdown arrives
+     * with the ownership transfer, and until it is cleared the phone has no
+     * internet at all.
+     */
+    @Synchronized
+    fun apply(ctx: Context) {
+        if (!isDeviceOwner(ctx)) return
+        val dpm = dpm(ctx)
+        val admin = admin(ctx)
+        val pkg = ctx.packageName
+        lastError = null
+
+        // 1. Always-on VPN, lockdown ALWAYS false.
+        runCatching {
+            val want = Store.bool(ctx, Store.VPN_LOCK)
+            val current = dpm.getAlwaysOnVpnPackage(admin)
+            val lockdown = try {
+                dpm.isAlwaysOnVpnLockdownEnabled(admin)
+            } catch (e: Exception) {
+                false
+            }
+            when {
+                want && (current != pkg || lockdown) -> dpm.setAlwaysOnVpnPackage(admin, pkg, false)
+                !want && current == pkg -> dpm.setAlwaysOnVpnPackage(admin, null, false)
+            }
+        }.onFailure { fail("VPN", it) }
+
+        // 2. Private DNS pinned to NextDNS, then locked against changes.
+        runCatching {
+            if (Store.bool(ctx, Store.DNS_LOCK)) {
+                val already = dpm.getGlobalPrivateDnsMode(admin) ==
+                    DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
+                    dpm.getGlobalPrivateDnsHost(admin) == NEXTDNS_HOST
+                if (!already) {
+                    val result = dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, NEXTDNS_HOST)
+                    if (result != DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
+                        // Leave DNS working rather than lock him onto a resolver that does not answer.
+                        fail("Private DNS", IllegalStateException("set host returned $result"))
+                    }
+                }
+                if (dpm.getGlobalPrivateDnsMode(admin) ==
+                    DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME
+                ) {
+                    dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+                }
+            } else {
+                dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+            }
+        }.onFailure { fail("Private DNS", it) }
+
+        // 3. Restrictions.
+        restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, Store.bool(ctx, Store.BLOCK_SIDELOAD))
+        if (Build.VERSION.SDK_INT >= 29) {
+            restrict(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, Store.bool(ctx, Store.BLOCK_SIDELOAD))
+        }
+        val blockUsers = Store.bool(ctx, Store.BLOCK_USERS)
+        restrict(dpm, admin, UserManager.DISALLOW_ADD_USER, blockUsers)
+        restrict(dpm, admin, UserManager.DISALLOW_ADD_MANAGED_PROFILE, blockUsers)
+        if (Build.VERSION.SDK_INT >= 34) restrict(dpm, admin, ADD_CLONE_PROFILE, blockUsers)
+        if (Build.VERSION.SDK_INT >= 35) restrict(dpm, admin, ADD_PRIVATE_PROFILE, blockUsers)
+
+        restrict(dpm, admin, UserManager.DISALLOW_SAFE_BOOT, Store.bool(ctx, Store.BLOCK_SAFE_MODE))
+        restrict(dpm, admin, UserManager.DISALLOW_FACTORY_RESET, Store.bool(ctx, Store.BLOCK_FACTORY_RESET))
+        restrict(dpm, admin, UserManager.DISALLOW_DEBUGGING_FEATURES, Store.bool(ctx, Store.BLOCK_DEV_OPTIONS))
+        restrict(dpm, admin, UserManager.DISALLOW_CONFIG_DATE_TIME, Store.bool(ctx, Store.BLOCK_CLOCK))
+        restrict(dpm, admin, UserManager.DISALLOW_CONFIG_TETHERING, Store.bool(ctx, Store.BLOCK_TETHERING))
+        if (Build.VERSION.SDK_INT >= 33) {
+            restrict(dpm, admin, UserManager.DISALLOW_WIFI_TETHERING, Store.bool(ctx, Store.BLOCK_TETHERING))
+        }
+        restrict(dpm, admin, UserManager.DISALLOW_APPS_CONTROL, Store.bool(ctx, Store.BLOCK_APPS_CONTROL))
+
+        // 4. Guard can never be uninstalled, and neither can the chosen apps.
+        runCatching { dpm.setUninstallBlocked(admin, pkg, true) }.onFailure { fail("Uninstall", it) }
+        for (protected in Store.protectedApps(ctx)) {
+            runCatching { dpm.setUninstallBlocked(admin, protected, true) }.onFailure { fail(protected, it) }
+        }
+    }
+
+    private fun restrict(
+        dpm: DevicePolicyManager,
+        admin: ComponentName,
+        key: String,
+        wanted: Boolean,
+    ) {
+        runCatching {
+            if (wanted) dpm.addUserRestriction(admin, key) else dpm.clearUserRestriction(admin, key)
+        }.onFailure { fail(key, it) }
+    }
+
+    private fun fail(what: String, e: Throwable) {
+        Log.w(TAG, what, e)
+        val message = "${what}: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim()
+        lastError = if (lastError == null) message else "${lastError}; $message"
+    }
+
+    // ---------- read-back ----------
+
+    /** Whether the system really has this policy on, right now. */
+    fun enforced(ctx: Context, key: String): Boolean {
+        if (!isDeviceOwner(ctx)) return false
+        val dpm = dpm(ctx)
+        val admin = admin(ctx)
+        val um = ctx.getSystemService(UserManager::class.java)
+        return try {
+            when (key) {
+                Store.VPN_LOCK -> dpm.getAlwaysOnVpnPackage(admin) == ctx.packageName &&
+                    !dpm.isAlwaysOnVpnLockdownEnabled(admin)
+                Store.DNS_LOCK -> dpm.getGlobalPrivateDnsMode(admin) ==
+                    DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
+                    dpm.getGlobalPrivateDnsHost(admin) == NEXTDNS_HOST &&
+                    um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+                else -> um.hasUserRestriction(userRestrictionFor(key))
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun userRestrictionFor(key: String): String = when (key) {
+        Store.BLOCK_SIDELOAD -> UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES
+        Store.BLOCK_USERS -> UserManager.DISALLOW_ADD_USER
+        Store.BLOCK_SAFE_MODE -> UserManager.DISALLOW_SAFE_BOOT
+        Store.BLOCK_FACTORY_RESET -> UserManager.DISALLOW_FACTORY_RESET
+        Store.BLOCK_DEV_OPTIONS -> UserManager.DISALLOW_DEBUGGING_FEATURES
+        Store.BLOCK_CLOCK -> UserManager.DISALLOW_CONFIG_DATE_TIME
+        Store.BLOCK_TETHERING -> UserManager.DISALLOW_CONFIG_TETHERING
+        Store.BLOCK_APPS_CONTROL -> UserManager.DISALLOW_APPS_CONTROL
+        else -> key
+    }
+
+    fun vpnSummary(ctx: Context): String {
+        if (!isDeviceOwner(ctx)) return "not device owner"
+        return try {
+            val dpm = dpm(ctx)
+            val admin = admin(ctx)
+            val pkg = dpm.getAlwaysOnVpnPackage(admin) ?: return "always-on VPN: none"
+            val lockdown = dpm.isAlwaysOnVpnLockdownEnabled(admin)
+            "always-on: $pkg, lockdown ${if (lockdown) "ON" else "off"}"
+        } catch (e: Exception) {
+            "always-on VPN: ${e.javaClass.simpleName}"
+        }
+    }
+
+    fun dnsSummary(ctx: Context): String {
+        if (!isDeviceOwner(ctx)) return "not device owner"
+        return try {
+            val dpm = dpm(ctx)
+            val admin = admin(ctx)
+            val mode = dpm.getGlobalPrivateDnsMode(admin)
+            val host = dpm.getGlobalPrivateDnsHost(admin)
+            when (mode) {
+                DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME -> "private DNS: $host"
+                DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC -> "private DNS: automatic"
+                else -> "private DNS: off"
+            }
+        } catch (e: Exception) {
+            "private DNS: ${e.javaClass.simpleName}"
+        }
+    }
+}

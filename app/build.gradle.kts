@@ -1,19 +1,44 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Version is passed by the build workflow: -PguardVersionCode / -PguardVersionName
+val guardVersionCode = (project.findProperty("guardVersionCode") as String?)?.toInt() ?: 1
+val guardVersionName = (project.findProperty("guardVersionName") as String?) ?: "1.0"
+
+// The signing key is committed with the repo so every build after the first can
+// install over the previous one. Device owner cannot be uninstalled, so a
+// changing signature would strand the phone.
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore/keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 android {
-    namespace = "app.gedachtgemacht.riegel"
+    namespace = "com.ahmed.guard"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.gedachtgemacht.riegel"
+        applicationId = "com.ahmed.guard"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = guardVersionCode
+        versionName = guardVersionName
+    }
+
+    signingConfigs {
+        if (keystoreProps.getProperty("storeFile") != null) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -23,6 +48,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (keystoreProps.getProperty("storeFile") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

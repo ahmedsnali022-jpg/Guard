@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "riegel"
+rootProject.name = "Guard"
 include(":app")

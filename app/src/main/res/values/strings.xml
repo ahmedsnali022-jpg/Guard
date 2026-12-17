@@ -1,4 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">riegel.</string>
+    <string name="app_name">Guard</string>
+
+    <string name="owner_yes">Device owner</string>
+    <string name="owner_no">Not device owner</string>
+    <string name="not_owner_hint">Guard enforces nothing until it is device owner. In Andoff open Protection Features, tap Transfer ownership and paste the code below.</string>
+
+    <string name="section_network">Network</string>
+    <string name="section_installs">Installs and apps</string>
+    <string name="section_device">Device</string>
+    <string name="section_dns">DNS blocklist</string>
+    <string name="section_protected">Protected apps</string>
+    <string name="section_lock">Lock</string>
+    <string name="section_transfer">Transfer ownership</string>
+    <string name="section_status">Status</string>
+
+    <string name="sw_vpn_lock">Lock VPN</string>
+    <string name="sw_vpn_lock_desc">Keeps Guard\'s DNS filter as the always-on VPN. Lockdown stays off, so the rest of the internet keeps working.</string>
+    <string name="sw_dns_lock">Lock Private DNS</string>
+    <string name="sw_dns_lock_desc">Pins Private DNS to NextDNS and blocks changes, so filtering survives even when the VPN is off.</string>
+    <string name="sw_block_sideload">Block installs from outside the store</string>
+    <string name="sw_block_sideload_desc">Play Store updates keep working. APK files and other stores are blocked.</string>
+    <string name="sw_block_users">Block new users and profiles</string>
+    <string name="sw_block_users_desc">Guests, work profiles, Private Space and app cloning.</string>
+    <string name="sw_block_safe_mode">Block safe mode</string>
+    <string name="sw_block_factory_reset">Block factory reset from Settings</string>
+    <string name="sw_block_dev_options">Block developer options</string>
+    <string name="sw_block_dev_options_desc">Closes adb and wireless debugging.</string>
+    <string name="sw_block_clock">Block clock changes</string>
+    <string name="sw_block_clock_desc">Includes switching automatic time off.</string>
+    <string name="sw_block_tethering">Block hotspot and tethering</string>
+    <string name="sw_block_apps_control">Block clearing or force-stopping apps</string>
+    <string name="sw_block_apps_control_desc">Stops another app\'s data being wiped or its permissions revoked.</string>
+
+    <string name="enforced">Enforced</string>
+    <string name="not_enforced">Not enforced</string>
+    <string name="not_owner">Needs device owner</string>
+
+    <string name="add_domain_hint">Domain to block</string>
+    <string name="add">Add</string>
+    <string name="remove">Remove</string>
+    <string name="no_domains">No domains blocked yet.</string>
+    <string name="domain_invalid">That does not look like a domain.</string>
+
+    <string name="protected_summary">%1$d protected</string>
+    <string name="manage">Manage</string>
+    <string name="app_picker_hint">Uninstall is blocked for the apps you tick.</string>
+    <string name="done">Done</string>
+
+    <string name="lock_state_locked">Locked until %1$s</string>
+    <string name="lock_state_open">Not locked</string>
+    <string name="lock_for">Lock for</string>
+    <string name="lock_week">1 week</string>
+    <string name="lock_month">1 month</string>
+    <string name="lock_three_months">3 months</string>
+    <string name="lock_six_months">6 months</string>
+    <string name="lock_hint">While locked, nothing inside Guard can change. When the period ends it stays open until you lock it again.</string>
+    <string name="pin_set">Set PIN</string>
+    <string name="pin_change">Change PIN</string>
+    <string name="pin_desc">A PIN is asked every time Guard is opened.</string>
+    <string name="enter_pin">Enter PIN</string>
+    <string name="pin_wrong">Wrong PIN. %1$d tries left.</string>
+    <string name="pin_wait">Wait %1$d minutes.</string>
+    <string name="pin_save">Save</string>
+    <string name="pin_cancel">Cancel</string>
+
+    <string name="transfer_code_label">Paste this into Andoff\'s Transfer ownership:</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="transfer_wait">Transfer allowed in %1$s</string>
+    <string name="transfer_request">Allow transfer in 1 hour</string>
+    <string name="transfer_now">Transfer to another app</string>
+    <string name="transfer_none">No other app on this phone can receive ownership.</string>
+    <string name="release">Release device owner</string>
+    <string name="release_hint">Hands the phone back to a normal app. Only possible after the waiting period.</string>
+
+    <string name="status_vpn">Always-on VPN</string>
+    <string name="status_dns">Private DNS</string>
+    <string name="status_filter">DNS filter</string>
+    <string name="filter_running">running</string>
+    <string name="filter_stopped">stopped</string>
+    <string name="last_error">Last error</string>
+
+    <string name="close">Close</string>
+    <string name="need_pin_first">Set a PIN first.</string>
 </resources>

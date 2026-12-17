@@ -1,0 +1,35 @@
+package com.ahmed.guard
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+
+class GuardApp : Application() {
+
+    override fun onCreate() {
+        super.onCreate()
+        Policy.apply(this)
+        if (Store.bool(this, Store.DNS_FILTER, true)) startFilter(this)
+    }
+
+    companion object {
+        /**
+         * Starts the DNS filter. As device owner no consent dialog is needed when
+         * the VPN is pinned as always-on; without it the system may still ask once.
+         */
+        fun startFilter(ctx: Context) {
+            if (!Store.bool(ctx, Store.DNS_FILTER, true)) return
+            if (VpnService.prepare(ctx) != null && !Policy.isDeviceOwner(ctx)) return
+            runCatching { ctx.startService(Intent(ctx, DnsVpnService::class.java)) }
+        }
+
+        fun stopFilter(ctx: Context) {
+            runCatching {
+                ctx.startService(
+                    Intent(ctx, DnsVpnService::class.java).setAction(DnsVpnService.ACTION_STOP)
+                )
+            }
+        }
+    }
+}

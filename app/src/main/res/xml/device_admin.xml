@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Lets another app hand device ownership to Guard (Andoff's Transfer ownership). -->
+    <support-transfer-ownership />
     <uses-policies />
 </device-admin>
