@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -89,20 +90,11 @@ fun AppsScreen(
                     rule?.mode == BlockMode.BUDGET -> stringResource(R.string.mode_budget_value, rule.minutes)
                     else -> stringResource(R.string.mode_off)
                 }
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clickable(enabled = editable) { editing = pkg }
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(name, color = Color.White, fontSize = 17.sp)
-                            Text(state, color = TextDim, fontSize = 13.sp)
-                        }
-                    }
-                    FlatDivider()
-                }
+                ListRow(
+                    title = name,
+                    subtitle = state,
+                    onClick = if (editable) ({ editing = pkg }) else null,
+                )
             }
         }
     }
@@ -210,12 +202,21 @@ private fun AppRuleDialog(
                 }
 
                 if (mode == BlockMode.BUDGET) {
+                    Text(
+                        stringResource(R.string.minutes_per_day),
+                        color = TextDim,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
                     OutlinedTextField(
                         value = minutes,
                         onValueChange = { minutes = it.filter { c -> c.isDigit() }.take(4) },
                         singleLine = true,
-                        label = { Text(stringResource(R.string.minutes_per_day)) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 18.sp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .heightIn(min = 60.dp),
                     )
                     if (!usageAllowed) {
                         Text(
@@ -229,7 +230,9 @@ private fun AppRuleDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(
+                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = {
                 val rule = AppRule(
                     mode = mode,
                     start = parseClock(start) ?: current.start,
@@ -238,10 +241,12 @@ private fun AppRuleDialog(
                     minutes = minutes.toIntOrNull() ?: current.minutes,
                 )
                 onSave(mode, rule)
-            }) { Text(stringResource(R.string.save)) }
+            }) { Text(stringResource(R.string.save), fontSize = 16.sp) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = onDismiss) {
+                Text(stringResource(R.string.close), fontSize = 16.sp)
+            }
         },
     )
 }
@@ -249,16 +254,24 @@ private fun AppRuleDialog(
 @Composable
 private fun ModeRow(text: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+        Modifier.fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            if (selected) "●" else "○",
+            if (selected) "\u25CF" else "\u25CB",
             color = if (selected) Accent else TextDim,
-            fontSize = 16.sp,
+            fontSize = 18.sp,
         )
-        Spacer(Modifier.width(10.dp))
-        Text(text, color = Color.White, fontSize = 15.sp)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text,
+            color = if (selected) Accent else Color.White,
+            fontSize = 17.sp,
+            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal,
+        )
     }
 }
 

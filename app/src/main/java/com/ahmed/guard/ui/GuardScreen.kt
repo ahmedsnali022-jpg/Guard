@@ -864,21 +864,17 @@ private fun AppPickerDialog(
                 Text(stringResource(R.string.app_picker_hint), color = TextDim, fontSize = 12.sp)
                 LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp).padding(top = 8.dp)) {
                     items(apps) { (pkg, name) ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = selected.contains(pkg),
-                                onCheckedChange = { onToggle(pkg, it) },
-                            )
-                            Text(
-                                name,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
-                        }
+                        ListRow(
+                            title = name,
+                            subtitle = pkg,
+                            onClick = { onToggle(pkg, !selected.contains(pkg)) },
+                            trailing = {
+                                Checkbox(
+                                    checked = selected.contains(pkg),
+                                    onCheckedChange = { onToggle(pkg, it) },
+                                )
+                            },
+                        )
                     }
                 }
             }
@@ -1080,28 +1076,15 @@ private fun VpnPickerDialog(
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
                 for ((pkg, name) in apps) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clickable { onPick(pkg) }
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                name,
-                                color = if (pkg == current) Accent else Color.White,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                pkg,
-                                color = TextDim,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
-                        }
+                    ListRow(
+                        title = name,
+                        subtitle = pkg,
+                        titleColor = if (pkg == current) Accent else Color.White,
+                        onClick = { onPick(pkg) },
+                        trailing = if (pkg == current) {
+                            { Text(stringResource(R.string.current), color = TextDim, fontSize = 13.sp) }
+                        } else null,
+                    )
                         if (pkg == current) {
                             Text(stringResource(R.string.current), color = TextDim, fontSize = 12.sp)
                         }
@@ -1151,32 +1134,19 @@ private fun DnsDialog(
                     modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                 )
                 for ((name, host) in DNS_PRESETS) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clickable(enabled = editable) {
-                                input = host
-                                selected = host
-                            }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(name, color = Color.White, fontSize = 15.sp, maxLines = 1)
+                    ListRow(
+                        title = name,
+                        subtitle = host,
+                        titleColor = if (selected == host) Accent else Color.White,
+                        onClick = if (editable) ({ input = host; selected = host }) else null,
+                        trailing = {
                             Text(
-                                host,
-                                color = TextDim,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                if (selected == host) "\u25CF" else "\u25CB",
+                                color = if (selected == host) Accent else TextDim,
+                                fontSize = 18.sp,
                             )
-                        }
-                        Text(
-                            if (selected == host) "\u25CF" else "\u25CB",
-                            color = if (selected == host) Accent else TextDim,
-                            fontSize = 16.sp,
-                        )
-                    }
-                    FlatDivider()
+                        },
+                    )
                 }
                 if (locked) {
                     Text(
@@ -1225,20 +1195,19 @@ private fun UninstallPickerDialog(
                 )
                 LazyColumn(modifier = Modifier.fillMaxWidth().height(320.dp).padding(top = 8.dp)) {
                     items(apps) { (pkg, name) ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = all || selected.contains(pkg),
-                                onCheckedChange = { onToggle(pkg, it) },
-                                enabled = !all,
-                            )
-                            Text(
-                                name,
-                                fontSize = 14.sp,
-                                color = if (all) TextDim else Color.White,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
-                        }
+                        ListRow(
+                            title = name,
+                            subtitle = pkg,
+                            titleColor = if (all) TextDim else Color.White,
+                            onClick = if (all) null else ({ onToggle(pkg, !selected.contains(pkg)) }),
+                            trailing = {
+                                Checkbox(
+                                    checked = all || selected.contains(pkg),
+                                    onCheckedChange = { onToggle(pkg, it) },
+                                    enabled = !all,
+                                )
+                            },
+                        )
                     }
                 }
             }
