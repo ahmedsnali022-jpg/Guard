@@ -311,8 +311,8 @@ object Policy {
         if (!isDeviceOwner(ctx)) return listOf("Device owner" to "no")
         val dpm = dpm(ctx)
         val out = ArrayList<Pair<String, String>>()
-        val owner = runCatching { dpm.getDeviceOwnerComponentOnAnyUser() }.getOrNull()
-        out.add("Device owner" to (owner?.packageName ?: "unknown"))
+        // Only the owner can call this, so the owner is us.
+        out.add("Device owner" to ctx.packageName)
         val um = ctx.getSystemService(UserManager::class.java)
         val restrictions = listOf(
             UserManager.DISALLOW_INSTALL_APPS to "Install apps",
@@ -323,7 +323,7 @@ object Policy {
             if (!um.hasUserRestriction(key)) continue
             val admin = runCatching {
                 dpm.createAdminSupportIntent(key)
-                    ?.getParcelableExtra<ComponentName>(android.app.admin.DeviceAdminReceiver.EXTRA_DEVICE_ADMIN)
+                    ?.getParcelableExtra<ComponentName>("android.app.extra.DEVICE_ADMIN")
             }.getOrNull()
             out.add(label to (admin?.packageName ?: "no admin named"))
         }
