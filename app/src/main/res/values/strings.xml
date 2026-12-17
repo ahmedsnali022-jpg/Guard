@@ -104,9 +104,9 @@
     <string name="no_rules">No rules yet.</string>
     <string name="attribution">Attribution</string>
     <string name="attribution_unavailable">This phone does not name the app behind a lookup (the manufacturer enabled enforceDnsUid), so per-app rules cannot fire. Global rules still work.</string>
-    <string name="dns_lock_banner">Rules are not applied while Private DNS is locked to NextDNS: queries go straight to NextDNS over DoT and never reach Guard's filter.</string>
-    <string name="turn_off_dns_lock">Use Guard's rules instead</string>
-    <string name="webview_note">Pages inside an app's WebView count as that app. To restrict them, add a rule for the app that shows them.</string>
+    <string name="dns_lock_banner">Rules are not applied while Private DNS is locked to NextDNS: queries go straight to NextDNS over DoT and never reach Guard\'s filter.</string>
+    <string name="turn_off_dns_lock">Use Guard\'s rules instead</string>
+    <string name="webview_note">Pages inside an app\'s WebView count as that app. To restrict them, add a rule for the app that shows them.</string>
     <string name="log_title">Recent requests</string>
     <string name="log_empty">Nothing blocked yet.</string>
     <string name="clear">Clear</string>
