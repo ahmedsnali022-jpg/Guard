@@ -32,7 +32,11 @@ jobs:
           -PguardVersionName=1.0.${{ github.run_number }}
 
       - name: Name the APK
-        run: cp app/build/outputs/apk/release/app-release.apk "Guard-1.0.${{ github.run_number }}.apk"
+        run: |
+          find app/build/outputs/apk -name "*.apk" || true
+          APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
+          test -n "$APK"
+          cp "$APK" "Guard-1.0.${{ github.run_number }}.apk"
 
       - name: Check the signature
         run: |
