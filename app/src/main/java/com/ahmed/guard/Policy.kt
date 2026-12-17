@@ -257,32 +257,29 @@ object Policy {
     }
 
     fun vpnSummary(ctx: Context): String {
-        if (!isDeviceOwner(ctx)) return "not device owner"
+        if (!isDeviceOwner(ctx)) return "needs device owner"
         return try {
-            val dpm = dpm(ctx)
-            val admin = admin(ctx)
-            val pkg = dpm.getAlwaysOnVpnPackage(admin) ?: return "always-on VPN: none"
-            val lockdown = dpm.isAlwaysOnVpnLockdownEnabled(admin)
-            "always-on: $pkg, lockdown ${if (lockdown) "ON" else "off"}"
+            val pkg = dpm(ctx).getAlwaysOnVpnPackage(admin(ctx)) ?: return "off"
+            val pm = ctx.packageManager
+            runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            }.getOrDefault(pkg)
         } catch (e: Exception) {
-            "always-on VPN: ${e.javaClass.simpleName}"
+            "unknown"
         }
     }
 
     fun dnsSummary(ctx: Context): String {
-        if (!isDeviceOwner(ctx)) return "not device owner"
+        if (!isDeviceOwner(ctx)) return "needs device owner"
         return try {
-            val dpm = dpm(ctx)
-            val admin = admin(ctx)
-            val mode = dpm.getGlobalPrivateDnsMode(admin)
-            val host = dpm.getGlobalPrivateDnsHost(admin)
+            val mode = dpm(ctx).getGlobalPrivateDnsMode(admin(ctx))
             when (mode) {
-                DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME -> "private DNS: $host"
-                DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC -> "private DNS: automatic"
-                else -> "private DNS: off"
+                DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME -> "pinned"
+                DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC -> "automatic"
+                else -> "off"
             }
         } catch (e: Exception) {
-            "private DNS: ${e.javaClass.simpleName}"
+            "unknown"
         }
     }
 }

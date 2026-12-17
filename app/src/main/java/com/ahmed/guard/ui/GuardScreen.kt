@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -330,17 +338,7 @@ private fun Content(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Wordmark(stringResource(R.string.app_name))
-                StatusChip(
-                    stringResource(if (state.owner) R.string.owner_yes else R.string.owner_no),
-                    state.owner,
-                )
-            }
+            HeroHeader(state, Modifier.padding(top = 20.dp))
         }
 
         if (!state.owner) {
@@ -585,7 +583,10 @@ private fun SwitchCard(
                             else -> R.string.not_enforced
                         }
                     ),
-                    color = if (enforced) Good else TextDim,
+                    color = androidx.compose.animation.animateColorAsState(
+                        targetValue = if (enforced) Good else TextDim,
+                        label = "switchState",
+                    ).value,
                     fontFamily = Mono,
                     fontSize = 11.sp,
                 )
@@ -1034,5 +1035,70 @@ private fun BlockedAppsCard(
                 SmallButton(stringResource(R.string.clear), onClearAuto, editable)
             }
         }
+    }
+}
+
+/** The one thing he should see first: protected or not, and why. */
+@Composable
+private fun HeroHeader(state: GuardState, modifier: Modifier = Modifier) {
+    val running = state.filterRunning
+    val color = if (running) Good else Danger
+    val title = if (running) "Protected" else "Not protected"
+    val subline = when {
+        running && state.rules.isNotEmpty() -> "Filter running, ${state.rules.size} rules"
+        running -> "Filter running"
+        !state.owner -> "Device owner is needed to apply the switches"
+        else -> "Filter is off"
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = Surface1,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ShieldMark(color, 44.dp)
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text(
+                    title,
+                    color = color,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.4).sp,
+                )
+                Text(subline, color = TextDim, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShieldMark(color: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val path = Path().apply {
+            moveTo(w * 0.50f, h * 0.05f)
+            lineTo(w * 0.93f, h * 0.21f)
+            lineTo(w * 0.93f, h * 0.50f)
+            quadraticBezierTo(w * 0.93f, h * 0.82f, w * 0.50f, h * 0.96f)
+            quadraticBezierTo(w * 0.07f, h * 0.82f, w * 0.07f, h * 0.50f)
+            lineTo(w * 0.07f, h * 0.21f)
+            close()
+        }
+        drawPath(path, color = color, style = Stroke(width = w * 0.075f))
+        drawPath(
+            Path().apply {
+                moveTo(w * 0.32f, h * 0.50f)
+                lineTo(w * 0.45f, h * 0.64f)
+                lineTo(w * 0.70f, h * 0.36f)
+            },
+            color = color,
+            style = Stroke(width = w * 0.075f),
+        )
     }
 }

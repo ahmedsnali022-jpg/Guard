@@ -4,7 +4,7 @@
 
     <string name="owner_yes">Device owner</string>
     <string name="owner_no">Not device owner</string>
-    <string name="not_owner_hint">Guard enforces nothing until it is device owner. In Andoff open Protection Features, tap Transfer ownership and paste the code below.</string>
+    <string name="not_owner_hint">Paste this code into Andoff > Protection Features > Transfer ownership.</string>
 
     <string name="section_network">Network</string>
     <string name="section_installs">Installs and apps</string>
