@@ -117,6 +117,7 @@ data class GuardState(
     val autoBlocked: List<Pair<String, Long>> = emptyList(),
     val storeSummary: String = "",
     val problems: List<String> = emptyList(),
+    val ownerReport: List<Pair<String, String>> = emptyList(),
     val uninstallSummary: String = "",
     val installedApps: List<Pair<String, String>> = emptyList(),
     val rules: List<Rule> = emptyList(),
@@ -220,6 +221,7 @@ fun loadState(ctx: Context): GuardState {
         autoBlocked = Store.autoBlocked(ctx),
         storeSummary = Policy.storeSummary(ctx),
         problems = Policy.failures() + Policy.readErrors(),
+        ownerReport = Policy.ownerReport(ctx),
         uninstallSummary = Policy.uninstallSummary(ctx),
         rules = Rules.all(ctx),
         attribution = Attribution.summary(),
@@ -962,6 +964,9 @@ private fun StatusBlock(state: GuardState) {
         KeyValueRow(stringResource(R.string.status_dns), state.dns)
         KeyValueRow(stringResource(R.string.status_stores), state.storeSummary)
         KeyValueRow(stringResource(R.string.status_uninstall), state.uninstallSummary)
+        for ((label, value) in state.ownerReport) {
+            KeyValueRow(label, value)
+        }
         for (problem in state.problems) {
             Text(problem, color = Danger, fontSize = 12.sp, fontFamily = Mono)
         }

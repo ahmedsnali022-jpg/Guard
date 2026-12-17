@@ -302,6 +302,37 @@ object Policy {
         else -> key
     }
 
+    /**
+     * Who Android says is responsible right now: the owner, and for each live
+     * install restriction the admin the system will name in its own dialog.
+     */
+    @Suppress("DEPRECATION")
+    fun ownerReport(ctx: Context): List<Pair<String, String>> {
+        if (!isDeviceOwner(ctx)) return listOf("Device owner" to "no")
+        val dpm = dpm(ctx)
+        val out = ArrayList<Pair<String, String>>()
+        val owner = runCatching { dpm.getDeviceOwnerComponentOnAnyUser() }.getOrNull()
+        out.add("Device owner" to (owner?.packageName ?: "unknown"))
+        val um = ctx.getSystemService(UserManager::class.java)
+        val restrictions = listOf(
+            UserManager.DISALLOW_INSTALL_APPS to "Install apps",
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES to "Unknown sources",
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY to "Unknown sources (all)",
+        )
+        for ((key, label) in restrictions) {
+            if (!um.hasUserRestriction(key)) continue
+            val admin = runCatching {
+                dpm.createAdminSupportIntent(key)
+                    ?.getParcelableExtra<ComponentName>(android.app.admin.DeviceAdminReceiver.EXTRA_DEVICE_ADMIN)
+            }.getOrNull()
+            out.add(label to (admin?.packageName ?: "no admin named"))
+        }
+        val andoff = ComponentName("app.plucky.dpc", "app.plucky.dpc.PluckyDAR")
+        val active = runCatching { dpm.isAdminActive(andoff) }.getOrDefault(false)
+        out.add("Andoff admin" to if (active) "still active" else "not active")
+        return out
+    }
+
     fun storeSummary(ctx: Context): String {
         if (!isDeviceOwner(ctx)) return "not device owner"
         val stores = Store.storePackages(ctx)
