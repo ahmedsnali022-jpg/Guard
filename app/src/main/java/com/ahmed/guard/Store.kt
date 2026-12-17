@@ -24,6 +24,7 @@ object Store {
     const val BLOCK_CLOCK = "block_clock"
     const val BLOCK_TETHERING = "block_tethering"
     const val BLOCK_APPS_CONTROL = "block_apps_control"
+    const val ENABLED = "guard_enabled"
     const val BLOCK_STORE = "block_store"
     const val HIDE_STORES = "hide_stores"
     const val AUTO_REMOVE_NEW = "auto_remove_new"

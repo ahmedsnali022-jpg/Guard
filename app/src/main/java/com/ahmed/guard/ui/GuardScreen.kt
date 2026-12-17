@@ -123,6 +123,7 @@ data class GuardState(
     val installWindowUntil: Long = 0L,
     val appRules: Map<String, AppRule> = emptyMap(),
     val usageAllowed: Boolean = false,
+    val enabled: Boolean = true,
     val uninstallSummary: String = "",
     val installedApps: List<Pair<String, String>> = emptyList(),
     val rules: List<Rule> = emptyList(),
@@ -231,6 +232,7 @@ fun loadState(ctx: Context): GuardState {
         installWindowUntil = Store.installWindowUntil(ctx),
         appRules = AppRules.all(ctx),
         usageAllowed = BlockEngine.usageAllowed(ctx),
+        enabled = Store.bool(ctx, Store.ENABLED, true),
         uninstallSummary = Policy.uninstallSummary(ctx),
         rules = Rules.all(ctx),
         attribution = Attribution.summary(),
@@ -389,6 +391,14 @@ private fun Content(
                 action = stringResource(R.string.reapply_action),
                 enabled = editable,
                 onClick = onReapply,
+            )
+        }
+
+        item {
+            MasterRow(
+                enabled = state.enabled,
+                editable = editable,
+                onToggle = { onToggle(Store.ENABLED, it) },
             )
         }
 
@@ -1237,4 +1247,46 @@ private fun UninstallPickerDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) }
         },
     )
+}
+
+/** The master switch: everything Guard does, or nothing at all. */
+@Composable
+private fun MasterRow(enabled: Boolean, editable: Boolean, onToggle: (Boolean) -> Unit) {
+    var showInfo by remember { mutableStateOf(false) }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.master_title),
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    InfoDot { showInfo = true }
+                }
+                Text(
+                    stringResource(if (enabled) R.string.master_on else R.string.master_off),
+                    color = if (enabled) Good else Danger,
+                    fontSize = 13.sp,
+                )
+            }
+            PillSwitch(checked = enabled, enabled = editable, onChange = onToggle)
+        }
+        FlatDivider()
+    }
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(stringResource(R.string.master_title)) },
+            text = { Text(stringResource(R.string.master_hint), color = TextMain, fontSize = 14.sp) },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
 }

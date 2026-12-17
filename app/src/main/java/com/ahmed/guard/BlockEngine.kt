@@ -90,6 +90,22 @@ object BlockEngine {
     @Volatile
     var clockNotice: String? = null
 
+    /** Releases everything Guard suspended or hid, for the master Off. */
+    @Synchronized
+    fun releaseAll(ctx: Context) {
+        if (!Policy.isDeviceOwner(ctx)) return
+        val dpm = Policy.dpm(ctx)
+        val admin = Policy.admin(ctx)
+        val suspended = Store.suspendedBefore(ctx)
+        if (suspended.isNotEmpty()) {
+            runCatching { dpm.setPackagesSuspended(admin, suspended.toTypedArray(), false) }
+        }
+        for (p in suspended + Store.blockedApps(ctx)) {
+            runCatching { dpm.setApplicationHidden(admin, p, false) }
+        }
+        Store.setSuspendedBefore(ctx, emptySet())
+    }
+
     /** Suspends what should be suspended and releases what should not be. */
     @Synchronized
     fun reconcile(ctx: Context) {

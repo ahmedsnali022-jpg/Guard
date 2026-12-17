@@ -199,4 +199,8 @@
     <string name="clear_inherited_sub">For a block an earlier owner left behind</string>
     <string name="clear_inherited_hint">Clears install restrictions that were set before Guard took over, and removes the old owner\'s admin record if it is still holding one. Use it if an install is refused and every install switch is already off.</string>
     <string name="clear_inherited_action">Clear</string>
+    <string name="master_title">Guard</string>
+    <string name="master_on">On, enforcing every switch below</string>
+    <string name="master_off">Off, Guard is not enforcing anything</string>
+    <string name="master_hint">Off clears every restriction Guard manages, releases every app it suspended or hid, and stops the filter, leaving the phone as if Guard were not there. The switches keep their values, so On puts everything back exactly as it was.</string>
 </resources>

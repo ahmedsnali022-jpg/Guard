@@ -61,6 +61,10 @@ object Policy {
     @Synchronized
     fun apply(ctx: Context) {
         if (!isDeviceOwner(ctx)) return
+        if (!Store.bool(ctx, Store.ENABLED, true)) {
+            relax(ctx)
+            return
+        }
         val dpm = dpm(ctx)
         val admin = admin(ctx)
         val pkg = ctx.packageName
@@ -201,6 +205,48 @@ object Policy {
         runCatching {
             if (wanted) dpm.addUserRestriction(admin, key) else dpm.clearUserRestriction(admin, key)
         }.onFailure { fail(key, it) }
+    }
+
+    /** The master Off: leave the phone as if Guard were not there. */
+    private fun relax(ctx: Context) {
+        val dpm = dpm(ctx)
+        val admin = admin(ctx)
+        synchronized(applyFailures) { applyFailures.clear() }
+        lastError = null
+
+        runCatching { dpm.setAlwaysOnVpnPackage(admin, null, false) }.onFailure { fail("VPN", it) }
+        for (key in listOf(
+            UserManager.DISALLOW_CONFIG_VPN,
+            UserManager.DISALLOW_CONFIG_PRIVATE_DNS,
+            UserManager.DISALLOW_INSTALL_APPS,
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY,
+            UserManager.DISALLOW_ADD_USER,
+            UserManager.DISALLOW_ADD_MANAGED_PROFILE,
+            UserManager.DISALLOW_SAFE_BOOT,
+            UserManager.DISALLOW_FACTORY_RESET,
+            UserManager.DISALLOW_DEBUGGING_FEATURES,
+            UserManager.DISALLOW_CONFIG_DATE_TIME,
+            UserManager.DISALLOW_CONFIG_TETHERING,
+            UserManager.DISALLOW_WIFI_TETHERING,
+            UserManager.DISALLOW_APPS_CONTROL,
+            ADD_CLONE_PROFILE,
+            ADD_PRIVATE_PROFILE,
+        )) {
+            runCatching { dpm.clearUserRestriction(admin, key) }.onFailure { fail(key, it) }
+        }
+        runCatching { dpm.setGlobalPrivateDnsModeOpportunistic(admin) }.onFailure { fail("Private DNS", it) }
+        runCatching { BlockEngine.releaseAll(ctx) }.onFailure { fail("Suspended apps", it) }
+        val packages = runCatching {
+            ctx.packageManager.getInstalledApplications(0).map { it.packageName }
+        }.getOrDefault(emptyList())
+        Thread {
+            for (p in packages) runCatching { dpm.setUninstallBlocked(admin, p, false) }
+            Store.setUninstallAllApplied(ctx, false)
+        }.start()
+        GuardApp.stopFilter(ctx)
+        // Anything an earlier owner left behind goes too.
+        runCatching { clearInheritedBlocks(ctx) }.onFailure { fail("Inherited", it) }
     }
 
     /**
