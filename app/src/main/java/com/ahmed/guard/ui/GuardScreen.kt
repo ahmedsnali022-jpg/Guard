@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -78,6 +80,9 @@ data class GuardState(
     val error: String? = null,
     val pinSet: Boolean = false,
     val transferTargets: List<Pair<String, String>> = emptyList(),
+    val vpnPackage: String = "",
+    val vpnApps: List<Pair<String, String>> = emptyList(),
+    val dnsHost: String = "",
     val installedApps: List<Pair<String, String>> = emptyList(),
     val rules: List<Rule> = emptyList(),
     val attribution: String = "",
@@ -91,6 +96,27 @@ private fun label(ctx: Context, pkg: String): String = try {
     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
 } catch (e: Exception) {
     pkg
+}
+
+/** Installed apps that can hold the always-on VPN slot: Guard first, then every VpnService. */
+private fun vpnApps(ctx: Context): List<Pair<String, String>> {
+    val found = ArrayList<Pair<String, String>>()
+    found.add(ctx.packageName to (label(ctx, ctx.packageName) + " (this app)"))
+    try {
+        val pm = ctx.packageManager
+        @Suppress("DEPRECATION")
+        val services = pm.queryIntentServices(Intent("android.net.VpnService"), 0)
+        for (si in services) {
+            val pkg = si.serviceInfo?.packageName ?: continue
+            if (pkg == ctx.packageName) continue
+            if (found.none { it.first == pkg }) found.add(pkg to label(ctx, pkg))
+        }
+    } catch (e: Exception) {
+        // only Guard
+    }
+    val current = Store.vpnPackage(ctx)
+    if (found.none { it.first == current }) found.add(current to current)
+    return found
 }
 
 fun loadState(ctx: Context): GuardState {
@@ -150,6 +176,9 @@ fun loadState(ctx: Context): GuardState {
         pinSet = Pin.isSet(ctx),
         transferTargets = targets,
         installedApps = apps,
+        vpnPackage = Store.vpnPackage(ctx),
+        vpnApps = vpnApps(ctx),
+        dnsHost = Store.dnsHost(ctx),
         rules = Rules.all(ctx),
         attribution = Attribution.summary(),
         attributionOk = Attribution.available(),
@@ -179,6 +208,8 @@ fun GuardScreen(
     crash: String? = null,
     onCopyCrash: () -> Unit = {},
     onDismissCrash: () -> Unit = {},
+    onSetVpnPackage: (String) -> Unit = {},
+    onSetDnsHost: (String) -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -224,6 +255,8 @@ fun GuardScreen(
                 onRelease = onRelease,
                 onOpenRules = onOpenRules,
                 onOpenLog = onOpenLog,
+                onSetVpnPackage = onSetVpnPackage,
+                onSetDnsHost = onSetDnsHost,
             )
         }
     }
@@ -244,36 +277,9 @@ private fun Content(
     onRelease: () -> Unit,
     onOpenRules: () -> Unit,
     onOpenLog: () -> Unit,
-    crash: String? = null,
-    onCopyCrash: () -> Unit = {},
-    onDismissCrash: () -> Unit = {},
+    onSetVpnPackage: (String) -> Unit,
+    onSetDnsHost: (String) -> Unit,
 ) {
-    if (crash != null) {
-        AlertDialog(
-            onDismissRequest = onDismissCrash,
-            title = { Text(stringResource(R.string.crash_title), color = Danger) },
-            text = {
-                Column(
-                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())
-                ) {
-                    Text(stringResource(R.string.crash_hint), color = TextDim, fontSize = 12.sp)
-                    Text(
-                        crash,
-                        color = TextMain,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onCopyCrash) { Text(stringResource(R.string.copy)) }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissCrash) { Text(stringResource(R.string.close)) }
-            },
-        )
-    }
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
     var showPin by remember { mutableStateOf(false) }
@@ -337,6 +343,8 @@ private fun Content(
         items(SWITCHES.take(2)) { row ->
             SwitchCard(row, state, editable, onToggle)
         }
+        item { VpnAppCard(state, editable, onSetVpnPackage) }
+        item { PrivateDnsCard(state, editable, onSetDnsHost, onToggle) }
 
         item { SectionLabel(stringResource(R.string.section_installs)) }
         items(SWITCHES.filter { it.key == Store.BLOCK_SIDELOAD || it.key == Store.BLOCK_APPS_CONTROL }) { row ->
@@ -730,4 +738,129 @@ private fun TransferPickerDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
         },
     )
+}
+
+/** Brand names of the DoT resolvers offered as presets. */
+val DNS_PRESETS = listOf(
+    "NextDNS Protected" to "5f89c5.dns.nextdns.io",
+    "NextDNS newtest" to "ba6bf7.dns.nextdns.io",
+    "CleanBrowsing Family" to "family-filter-dns.cleanbrowsing.org",
+    "Cloudflare Family" to "family.cloudflare-dns.com",
+)
+
+@Composable
+private fun VpnAppCard(
+    state: GuardState,
+    editable: Boolean,
+    onSetVpnPackage: (String) -> Unit,
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    val current = state.vpnApps.firstOrNull { it.first == state.vpnPackage }?.second ?: state.vpnPackage
+    SectionCard {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.padding(end = 8.dp)) {
+                Text(stringResource(R.string.vpn_app_title), color = TextMain, fontSize = 15.sp)
+                Text(current, color = Accent, fontSize = 12.sp, fontFamily = Mono)
+            }
+            SmallButton(stringResource(R.string.change), { showPicker = true }, editable)
+        }
+        Text(stringResource(R.string.vpn_app_hint), color = TextDim, fontSize = 12.sp)
+        if (state.vpnPackage != "com.ahmed.guard") {
+            Text(stringResource(R.string.vpn_app_other), color = Danger, fontSize = 12.sp)
+        }
+    }
+    if (showPicker) {
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text(stringResource(R.string.vpn_app_title)) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    for ((pkg, name) in state.vpnApps) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSetVpnPackage(pkg)
+                                    showPicker = false
+                                }
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                name,
+                                color = if (pkg == state.vpnPackage) Accent else TextMain,
+                                fontSize = 14.sp,
+                            )
+                            if (pkg == state.vpnPackage) {
+                                Text(stringResource(R.string.current), color = TextDim, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PrivateDnsCard(
+    state: GuardState,
+    editable: Boolean,
+    onSetDnsHost: (String) -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+) {
+    var input by remember(state.dnsHost) { mutableStateOf(state.dnsHost) }
+    SectionCard {
+        Text(stringResource(R.string.dns_title), color = TextMain, fontSize = 15.sp)
+        Text(state.dns, color = Accent, fontFamily = Mono, fontSize = 12.sp)
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it },
+            singleLine = true,
+            enabled = editable,
+            label = { Text(stringResource(R.string.dns_host_label)) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SmallButton(stringResource(R.string.apply), { onSetDnsHost(input) }, editable)
+            SmallButton(stringResource(R.string.dns_off), { onToggle(Store.DNS_LOCK, false) }, editable)
+        }
+        Text(
+            stringResource(R.string.dns_presets),
+            color = TextDim,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        for ((name, host) in DNS_PRESETS) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(name, color = TextDim, fontSize = 12.sp)
+                SmallButton(host, { onSetDnsHost(host) }, editable)
+            }
+        }
+        if (state.values[Store.DNS_LOCK] == true) {
+            Text(
+                stringResource(R.string.dns_lock_banner),
+                color = Danger,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+        state.error?.let {
+            Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+    }
 }

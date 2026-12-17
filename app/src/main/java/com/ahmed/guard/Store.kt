@@ -59,6 +59,38 @@ object Store {
 
     fun unprotect(ctx: Context, pkg: String) = editSet(ctx, KEY_PROTECTED) { it.remove(pkg) }
 
+    // Which app holds the always-on VPN slot. Guard by default.
+
+    private const val KEY_VPN_PACKAGE = "vpn_package"
+
+    fun vpnPackage(ctx: Context): String =
+        prefs(ctx).getString(KEY_VPN_PACKAGE, null)?.takeIf { it.isNotBlank() } ?: ctx.packageName
+
+    fun setVpnPackage(ctx: Context, pkg: String) {
+        prefs(ctx).edit().putString(KEY_VPN_PACKAGE, pkg).commit()
+    }
+
+    // The DoT hostname Guard pins when the DNS lock is on. Empty means no pin.
+
+    private const val KEY_DNS_HOST = "dns_host"
+    const val DEFAULT_DNS_HOST = "5f89c5.dns.nextdns.io"
+
+    fun dnsHost(ctx: Context): String =
+        prefs(ctx).getString(KEY_DNS_HOST, null) ?: DEFAULT_DNS_HOST
+
+    fun setDnsHost(ctx: Context, host: String) {
+        prefs(ctx).edit().putString(KEY_DNS_HOST, host).commit()
+    }
+
+    private val HOST = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+
+    /** A DoT hostname: lowercase letters, digits and hyphens, at least one dot. */
+    fun normalizeHost(input: String): String? {
+        val s = input.trim().lowercase().trim('.')
+        if (s.length !in 4..253) return null
+        return if (HOST.matches(s)) s else null
+    }
+
     // Lock: a time period during which nothing inside can change.
 
     fun lockUntil(ctx: Context): Long = prefs(ctx).getLong(KEY_LOCK_UNTIL, 0L)

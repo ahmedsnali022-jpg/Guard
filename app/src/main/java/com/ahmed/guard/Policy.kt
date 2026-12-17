@@ -15,9 +15,6 @@ import android.util.Log
 object Policy {
     private const val TAG = "guard.policy"
 
-    /** Ahmed's NextDNS configuration. Private DNS is pinned to it when the DNS lock is on. */
-    const val NEXTDNS_HOST = "5f89c5.dns.nextdns.io"
-
     private const val ADD_CLONE_PROFILE = "no_add_clone_profile"     // Android 14
     private const val ADD_PRIVATE_PROFILE = "no_add_private_profile" // Android 15
 
@@ -52,9 +49,11 @@ object Policy {
         val pkg = ctx.packageName
         lastError = null
 
-        // 1. Always-on VPN, lockdown ALWAYS false.
+        // 1. Always-on VPN, lockdown ALWAYS false. The slot can hold any VPN app
+        // he picks, not only Guard.
         runCatching {
             val want = Store.bool(ctx, Store.VPN_LOCK)
+            val target = Store.vpnPackage(ctx)
             val current = dpm.getAlwaysOnVpnPackage(admin)
             val lockdown = try {
                 dpm.isAlwaysOnVpnLockdownEnabled(admin)
@@ -62,22 +61,26 @@ object Policy {
                 false
             }
             when {
-                want && (current != pkg || lockdown) -> dpm.setAlwaysOnVpnPackage(admin, pkg, false)
-                !want && current == pkg -> dpm.setAlwaysOnVpnPackage(admin, null, false)
+                want && (current != target || lockdown) -> dpm.setAlwaysOnVpnPackage(admin, target, false)
+                !want && current != null -> dpm.setAlwaysOnVpnPackage(admin, null, false)
             }
+            if (want) dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
+            else dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
         }.onFailure { fail("VPN", it) }
 
-        // 2. Private DNS pinned to NextDNS, then locked against changes.
+        // 2. Private DNS pinned to whatever DoT host he chose, then locked against changes.
         runCatching {
-            if (Store.bool(ctx, Store.DNS_LOCK)) {
+            val want = Store.bool(ctx, Store.DNS_LOCK)
+            val host = Store.dnsHost(ctx)
+            if (want && host.isNotBlank()) {
                 val already = dpm.getGlobalPrivateDnsMode(admin) ==
                     DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
-                    dpm.getGlobalPrivateDnsHost(admin) == NEXTDNS_HOST
+                    dpm.getGlobalPrivateDnsHost(admin) == host
                 if (!already) {
-                    val result = dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, NEXTDNS_HOST)
+                    val result = dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)
                     if (result != DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
                         // Leave DNS working rather than lock him onto a resolver that does not answer.
-                        fail("Private DNS", IllegalStateException("set host returned $result"))
+                        fail("Private DNS", IllegalStateException(privateDnsError(result)))
                     }
                 }
                 if (dpm.getGlobalPrivateDnsMode(admin) ==
@@ -86,6 +89,8 @@ object Policy {
                     dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
                 }
             } else {
+                // Off: release the pin and the lock, back to Automatic. He can set Off in Settings.
+                dpm.setGlobalPrivateDnsModeOpportunistic(admin)
                 dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
             }
         }.onFailure { fail("Private DNS", it) }
@@ -129,6 +134,14 @@ object Policy {
         }.onFailure { fail(key, it) }
     }
 
+    private fun privateDnsError(result: Int): String = when (result) {
+        DevicePolicyManager.PRIVATE_DNS_SET_ERROR_FAILURE_SETTING ->
+            "the system refused the setting while another user or work profile exists on the phone"
+        DevicePolicyManager.PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING ->
+            "that host does not answer DNS over TLS, so the phone would have no DNS"
+        else -> "the system refused the setting (code $result)"
+    }
+
     private fun fail(what: String, e: Throwable) {
         Log.w(TAG, what, e)
         val message = "${what}: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim()
@@ -145,11 +158,12 @@ object Policy {
         val um = ctx.getSystemService(UserManager::class.java)
         return try {
             when (key) {
-                Store.VPN_LOCK -> dpm.getAlwaysOnVpnPackage(admin) == ctx.packageName &&
-                    !dpm.isAlwaysOnVpnLockdownEnabled(admin)
+                Store.VPN_LOCK -> dpm.getAlwaysOnVpnPackage(admin) == Store.vpnPackage(ctx) &&
+                    !dpm.isAlwaysOnVpnLockdownEnabled(admin) &&
+                    um.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
                 Store.DNS_LOCK -> dpm.getGlobalPrivateDnsMode(admin) ==
                     DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
-                    dpm.getGlobalPrivateDnsHost(admin) == NEXTDNS_HOST &&
+                    dpm.getGlobalPrivateDnsHost(admin) == Store.dnsHost(ctx) &&
                     um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
                 else -> um.hasUserRestriction(userRestrictionFor(key))
             }

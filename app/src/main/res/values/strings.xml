@@ -118,4 +118,14 @@
     <string name="import_done">%1$s</string>
     <string name="crash_title">Guard stopped last time</string>
     <string name="crash_hint">This is the error that stopped it. Copy it and send it over.</string>
+    <string name="vpn_app_title">Always-on VPN app</string>
+    <string name="vpn_app_hint">Only one app can hold the always-on VPN slot at a time. Pick any installed VPN app, or Guard. Lockdown is always forced off, and the VPN setting is locked so it cannot be changed by hand.</string>
+    <string name="vpn_app_other">Guard\'s DNS filter is not running while another app holds the slot. Its rules and blocked-request log will stay empty.</string>
+    <string name="change">Change</string>
+    <string name="current">current</string>
+    <string name="dns_title">Private DNS</string>
+    <string name="dns_host_label">DoT hostname</string>
+    <string name="apply">Apply</string>
+    <string name="dns_off">Off</string>
+    <string name="dns_presets">Presets</string>
 </resources>

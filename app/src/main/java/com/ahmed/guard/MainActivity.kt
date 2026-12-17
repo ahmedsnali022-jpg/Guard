@@ -147,6 +147,23 @@ class MainActivity : ComponentActivity() {
                         onRelease = { release() },
                         onOpenRules = { screen = Screen.RULES },
                         onOpenLog = { screen = Screen.LOG },
+                        onSetVpnPackage = { pkg ->
+                            if (canEdit() && pkg.isNotBlank()) {
+                                Store.setVpnPackage(this, pkg)
+                                if (pkg == packageName) GuardApp.startFilter(this)
+                                else GuardApp.stopFilter(this)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onSetDnsHost = { host ->
+                            if (canEdit()) {
+                                val clean = Store.normalizeHost(host)
+                                Store.setDnsHost(this, clean ?: host.trim().lowercase())
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
                         crash = crashText,
                         onCopyCrash = {
                             val text = crashText ?: ""

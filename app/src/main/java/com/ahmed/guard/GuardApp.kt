@@ -21,6 +21,8 @@ class GuardApp : Application() {
          */
         fun startFilter(ctx: Context) {
             if (!Store.bool(ctx, Store.DNS_FILTER, true)) return
+            // Only one app can hold the always-on VPN slot.
+            if (Store.vpnPackage(ctx) != ctx.packageName) return
             if (VpnService.prepare(ctx) != null && !Policy.isDeviceOwner(ctx)) return
             runCatching { ctx.startService(Intent(ctx, DnsVpnService::class.java)) }
         }
