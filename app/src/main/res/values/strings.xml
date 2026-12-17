@@ -84,4 +84,6 @@
 
     <string name="close">Close</string>
     <string name="need_pin_first">Set a PIN first.</string>
+    <string name="crash_title">Guard stopped last time</string>
+    <string name="crash_hint">This is the error that stopped it. Copy it and send it over.</string>
 </resources>

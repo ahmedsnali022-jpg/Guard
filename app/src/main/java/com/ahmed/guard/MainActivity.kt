@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ahmed.guard.ui.GuardScreen
+import com.ahmed.guard.ui.GuardState
 import com.ahmed.guard.ui.GuardTheme
 import com.ahmed.guard.ui.loadState
 
@@ -26,7 +27,10 @@ object Session {
 
 class MainActivity : ComponentActivity() {
 
-    private var state by mutableStateOf(loadState(this))
+    private var state: GuardState by mutableStateOf(GuardState())
+
+    /** Last crash, read once at launch; shown over the home screen. */
+    private var crashText by mutableStateOf<String?>(null)
 
     private val vpnConsent =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -34,8 +38,11 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // loadState needs an attached context, so it cannot run in a field initializer.
+        state = loadState(this)
+        crashText = CrashLog.last(this)
+        enableEdgeToEdge()
         Session.unlocked = !Pin.isSet(this)
         setContent {
             GuardTheme {
@@ -109,6 +116,17 @@ class MainActivity : ComponentActivity() {
                     },
                     onTransferTo = { component -> transferTo(component) },
                     onRelease = { release() },
+                    crash = crashText,
+                    onCopyCrash = {
+                        val text = crashText ?: ""
+                        getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText("Guard crash", text))
+                        toast(getString(R.string.copied))
+                    },
+                    onDismissCrash = {
+                        CrashLog.clear(this)
+                        crashText = null
+                    },
                 )
             }
         }

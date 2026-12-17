@@ -6,9 +6,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Version is passed by the build workflow: -PguardVersionCode / -PguardVersionName
-val guardVersionCode = (project.findProperty("guardVersionCode") as String?)?.toInt() ?: 1
-val guardVersionName = (project.findProperty("guardVersionName") as String?) ?: "1.0"
+// Version lives in version.properties at the repo root, so the release number is a
+// deliberate edit. -PguardVersionCode / -PguardVersionName still override it.
+val versionProps = Properties().apply {
+    val file = rootProject.file("version.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val guardVersionCode = (project.findProperty("guardVersionCode") as String?)?.toInt()
+    ?: versionProps.getProperty("versionCode", "1").toInt()
+val guardVersionName = (project.findProperty("guardVersionName") as String?)
+    ?: versionProps.getProperty("versionName", "1.0")
 
 // The signing key is committed with the repo so every build after the first can
 // install over the previous one. Device owner cannot be uninstalled, so a

@@ -8,6 +8,7 @@ import android.net.VpnService
 class GuardApp : Application() {
 
     override fun onCreate() {
+        CrashLog.install(this)
         super.onCreate()
         Policy.apply(this)
         if (Store.bool(this, Store.DNS_FILTER, true)) startFilter(this)

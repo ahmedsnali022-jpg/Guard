@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -162,7 +165,36 @@ fun GuardScreen(
     onRequestTransfer: () -> Unit,
     onTransferTo: (String) -> Unit,
     onRelease: () -> Unit,
+    crash: String? = null,
+    onCopyCrash: () -> Unit = {},
+    onDismissCrash: () -> Unit = {},
 ) {
+    if (crash != null) {
+        AlertDialog(
+            onDismissRequest = onDismissCrash,
+            title = { Text(stringResource(R.string.crash_title), color = Danger) },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())
+                ) {
+                    Text(stringResource(R.string.crash_hint), color = TextDim, fontSize = 12.sp)
+                    Text(
+                        crash,
+                        color = TextMain,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onCopyCrash) { Text(stringResource(R.string.copy)) }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissCrash) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
     Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
         if (!unlocked && state.pinSet) {
             LockScreen(onUnlock = onUnlock)
