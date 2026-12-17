@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
@@ -169,5 +168,3 @@ class MainActivity : ComponentActivity() {
         if (consent != null) vpnConsent.launch(consent) else GuardApp.startFilter(this)
     }
 }
-
-private fun Context.unused() = Unit

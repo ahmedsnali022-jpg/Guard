@@ -95,7 +95,7 @@ fun loadState(ctx: Context): GuardState {
             val ai = ri.activityInfo ?: continue
             if (ai.packageName == ctx.packageName) continue
             val info = try {
-                DeviceAdminInfo(ctx, ai)
+                DeviceAdminInfo(ctx, ri)
             } catch (e: Exception) {
                 continue
             }
@@ -607,7 +607,7 @@ private fun TransferPickerDialog(
                     Text(stringResource(R.string.transfer_none), color = TextDim, fontSize = 13.sp)
                 } else {
                     targets.forEach { (component, name) ->
-                        SmallButton(name) { onPick(component) }
+                        SmallButton(name, onClick = { onPick(component) })
                         Text(component, color = TextDim, fontFamily = Mono, fontSize = 11.sp)
                     }
                 }
