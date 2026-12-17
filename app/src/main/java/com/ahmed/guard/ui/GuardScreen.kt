@@ -274,6 +274,7 @@ fun GuardScreen(
     onRefresh: () -> Unit = {},
     onOpenApps: () -> Unit = {},
     onClearInherited: () -> Unit = {},
+    onOpenBatterySettings: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -337,6 +338,7 @@ fun GuardScreen(
                 onRefresh = onRefresh,
                 onOpenApps = onOpenApps,
                 onClearInherited = onClearInherited,
+                onOpenBatterySettings = onOpenBatterySettings,
             )
             }
         }
@@ -370,6 +372,7 @@ private fun Content(
     onRefresh: () -> Unit,
     onOpenApps: () -> Unit,
     onClearInherited: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -501,6 +504,18 @@ private fun Content(
         item { SectionLabel(stringResource(R.string.section_device)) }
         items(SWITCHES.filter { it.key !in NETWORK_KEYS && it.key !in INSTALL_KEYS }) { row ->
             SwitchCard(row, state, editable, onToggle)
+        }
+        item {
+            ActionRow(
+                label = stringResource(R.string.battery_title),
+                sub = if (Store.bool(ctx, "battery_hint_done", false))
+                    stringResource(R.string.battery_done)
+                else stringResource(R.string.battery_sub),
+                info = stringResource(R.string.battery_hint),
+                action = stringResource(R.string.open),
+                enabled = true,
+                onClick = onOpenBatterySettings,
+            )
         }
         item {
             LockCard(
@@ -1053,6 +1068,15 @@ private fun StatusBlock(state: GuardState) {
         KeyValueRow(stringResource(R.string.status_dns), state.dns)
         KeyValueRow(stringResource(R.string.status_stores), state.storeSummary)
         KeyValueRow(stringResource(R.string.status_uninstall), state.uninstallSummary)
+        KeyValueRow(
+            "Background checks",
+            when {
+                com.ahmed.guard.WatchService.running -> "running"
+                com.ahmed.guard.Policy.watchError != null -> com.ahmed.guard.Policy.watchError ?: "not running"
+                com.ahmed.guard.WatchService.needsWatch(ctx) -> "waiting for a rule"
+                else -> "not needed"
+            },
+        )
         for ((label, value) in state.ownerReport) {
             KeyValueRow(label, value)
         }

@@ -202,6 +202,18 @@ class MainActivity : ComponentActivity() {
                         },
                         onRefresh = { reload() },
                         onOpenApps = { screen = Screen.APPS },
+                        onOpenBatterySettings = {
+                            Store.setBool(this, "battery_hint_done", true)
+                            runCatching {
+                                startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:$packageName"),
+                                    )
+                                )
+                            }
+                            reload()
+                        },
                         onClearInherited = {
                             if (canEdit()) {
                                 Policy.clearInheritedBlocks(this)

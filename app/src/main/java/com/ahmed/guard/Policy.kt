@@ -38,6 +38,10 @@ object Policy {
     @Volatile
     var uninstallBlockedCount: Int = 0
 
+    /** Why the watchdog service could not run, if it could not. */
+    @Volatile
+    var watchError: String? = null
+
     fun admin(ctx: Context): ComponentName = ComponentName(ctx, GuardAdmin::class.java)
 
     fun dpm(ctx: Context): DevicePolicyManager =
@@ -173,6 +177,7 @@ object Policy {
         // 5. Apps blocked right now: the manual list plus every rule that is
         // active at this minute. One engine owns the decision.
         runCatching { BlockEngine.reconcile(ctx) }.onFailure { fail("Blocked apps", it) }
+        runCatching { WatchService.sync(ctx) }.onFailure { fail("Watchdog", it) }
 
         // 6. Uninstall block over every installed app. The walk is slow, so it runs
         // off the main thread and only when the switch has actually changed.

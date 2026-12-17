@@ -10,6 +10,7 @@ class BootReceiver : BroadcastReceiver() {
         Policy.apply(context)
         BlockEngine.reconcile(context)
         TickReceiver.schedule(context)
+        WatchService.sync(context)
         GuardApp.startFilter(context)
     }
 }

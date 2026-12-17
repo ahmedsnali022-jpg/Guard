@@ -203,4 +203,8 @@
     <string name="master_on">On, enforcing every switch below</string>
     <string name="master_off">Off, Guard is not enforcing anything</string>
     <string name="master_hint">Off clears every restriction Guard manages, releases every app it suspended or hid, and stops the filter, leaving the phone as if Guard were not there. The switches keep their values, so On puts everything back exactly as it was.</string>
+    <string name="battery_title">Keep Guard running in the background</string>
+    <string name="battery_sub">Needed so a time limit lands without opening Guard</string>
+    <string name="battery_done">Opened once. Set it to unrestricted there.</string>
+    <string name="battery_hint">XOS can stop background apps. Open this and set Guard\'s battery use to unrestricted and allow autostart, or a time limit can land minutes late.</string>
 </resources>
