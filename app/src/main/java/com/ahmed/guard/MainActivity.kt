@@ -77,6 +77,24 @@ class MainActivity : ComponentActivity() {
             reload()
         }
 
+    private val settingsImportLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            val text = runCatching {
+                contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            importMessage = if (text == null) {
+                "Could not read that file"
+            } else {
+                SettingsTransfer.restore(this, text)
+            }
+            Policy.apply(this)
+            BlockEngine.reconcile(this)
+            TickReceiver.schedule(this)
+            WatchService.sync(this)
+            reload()
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // loadState needs an attached context, so it cannot run in a field initializer.
@@ -259,6 +277,11 @@ class MainActivity : ComponentActivity() {
                                 Policy.apply(this)
                                 reload()
                             }
+                        },
+                        onImportSettings = {
+                            settingsImportLauncher.launch(
+                                arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")
+                            )
                         },
                         onOpenInstallWindow = {
                             if (canEdit()) {

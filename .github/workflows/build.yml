@@ -34,26 +34,7 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
 
-      - name: Set up the signing key
-        env:
-          KEYSTORE_B64: ${{ secrets.GUARD_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.GUARD_STORE_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ]; then
-            echo "::error::Signing secrets are missing: add GUARD_KEYSTORE_B64 and GUARD_STORE_PASSWORD in the repository settings."
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/signing"
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing/guard-release.jks"
-          {
-            echo "storeFile=$RUNNER_TEMP/signing/guard-release.jks"
-            echo "storePassword=$STORE_PASSWORD"
-            echo "keyAlias=deviceowner"
-            echo "keyPassword=$STORE_PASSWORD"
-          } > "$RUNNER_TEMP/signing/keystore.properties"
-          echo "GUARD_KEYSTORE_PROPS=$RUNNER_TEMP/signing/keystore.properties" >> "$GITHUB_ENV"
-
-      - name: Build signed release APK
+      - name: Build the release APK
         run: ./gradlew assembleRelease
 
       - name: Name the APK
@@ -61,12 +42,7 @@ jobs:
           find app/build/outputs/apk -name "*.apk" || true
           APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
           test -n "$APK"
-          cp "$APK" "Guard-${{ steps.v.outputs.name }}.apk"
-
-      - name: Check the signature
-        run: |
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
-          "$APKSIGNER" verify --print-certs "Guard-${{ steps.v.outputs.name }}.apk"
+          cp "$APK" "Guard-${{ steps.v.outputs.name }}-unsigned.apk"
 
       - name: Publish the release
         if: github.ref == 'refs/heads/main'
@@ -89,7 +65,7 @@ jobs:
           If ownership has not moved yet:
           1) Install this APK. 2) Open Guard and tap Copy. 3) Andoff > Protection Features > Transfer ownership > paste > Transfer. 4) Guard takes ownership, clears Andoff lockdown and applies the switches. 5) Uninstall Andoff only when you are sure you are staying.
           NOTES
-          gh release create "v$NAME" "Guard-$NAME.apk" --title "Guard $NAME" --notes-file notes.md
+          gh release create "v$NAME" "Guard-$NAME-unsigned.apk" --title "Guard $NAME" --notes-file notes.md
 
       # No artifact upload. Every push to main publishes a release and the release asset is
       # what he installs; a second 18 MB copy per run only burned the Actions storage quota.

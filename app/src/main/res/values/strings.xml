@@ -228,6 +228,10 @@
     <string name="info_uninstall">Whether uninstalling is blocked: every app, or only the ones you ticked.</string>
     <string name="info_background">running means the background check is awake and watching app rules. waiting for a rule means nothing needs watching yet. not needed means no app has a schedule or a daily limit.</string>
     <string name="info_restriction">A limit the phone reports, and the app holding it. If the app named here is not this one, something older is still in charge of that limit.</string>
+    <string name="import_settings_title">Import settings</string>
+    <string name="import_settings_sub">Read back a file saved by the previous build</string>
+    <string name="import_settings_action">Import</string>
+    <string name="import_settings_hint">Reads a settings file the previous build exported and puts every rule, switch, budget and blocked app back. Do this once, right after installing over a new signing key.</string>
     <string name="clear_inherited_title">Clear leftover blocks</string>
     <string name="clear_inherited_sub">For a block an earlier owner left behind</string>
     <string name="clear_inherited_hint">Removes install limits an earlier app set and its admin record, for when an install is refused and every install switch is already off.</string>

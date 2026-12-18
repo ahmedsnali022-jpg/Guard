@@ -275,6 +275,7 @@ fun GuardScreen(
     onClearAutoBlocked: () -> Unit = {},
     onReapply: () -> Unit = {},
     onOpenInstallWindow: () -> Unit = {},
+    onImportSettings: () -> Unit = {},
     onToggleBlockAllUninstall: (Boolean) -> Unit = {},
     onRefresh: () -> Unit = {},
     onOpenApps: () -> Unit = {},
@@ -343,6 +344,7 @@ fun GuardScreen(
                 onClearAutoBlocked = onClearAutoBlocked,
                 onReapply = onReapply,
                 onOpenInstallWindow = onOpenInstallWindow,
+                onImportSettings = onImportSettings,
                 onToggleBlockAllUninstall = onToggleBlockAllUninstall,
                 onRefresh = onRefresh,
                 onOpenApps = onOpenApps,
@@ -381,6 +383,7 @@ private fun Content(
     onClearAutoBlocked: () -> Unit,
     onReapply: () -> Unit,
     onOpenInstallWindow: () -> Unit,
+    onImportSettings: () -> Unit,
     onToggleBlockAllUninstall: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onOpenApps: () -> Unit,
@@ -411,6 +414,17 @@ private fun Content(
                 action = stringResource(R.string.reapply_action),
                 enabled = editable,
                 onClick = onReapply,
+            )
+        }
+
+        item {
+            ActionRow(
+                label = stringResource(R.string.import_settings_title),
+                sub = stringResource(R.string.import_settings_sub),
+                info = stringResource(R.string.import_settings_hint),
+                action = stringResource(R.string.import_settings_action),
+                enabled = editable,
+                onClick = onImportSettings,
             )
         }
 
