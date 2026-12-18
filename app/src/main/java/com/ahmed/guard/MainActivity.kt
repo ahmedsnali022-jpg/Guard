@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onSetPassword = { old, fresh ->
                             when {
-                                !canEdit() -> "Locked. Unlock Guard to change this."
+                                !canEdit() -> "Locked. Unlock Device owner to change this."
                                 !Pin.acceptable(fresh) -> "Use 4 to 128 characters."
                                 Pin.isSet(this) -> when (val r = Pin.change(this, old, fresh)) {
                                     is Pin.Result.Ok -> {
@@ -216,7 +216,7 @@ class MainActivity : ComponentActivity() {
                         onOpenLog = { screen = Screen.LOG },
                         onSetVpnPackage = { pkg ->
                             when {
-                                !canEdit() -> "Locked. Unlock Guard to change this."
+                                !canEdit() -> "Locked. Unlock Device owner to change this."
                                 pkg.isBlank() -> "No app was chosen."
                                 else -> {
                                     Store.setVpnLockOnly(this, false)
@@ -328,7 +328,7 @@ class MainActivity : ComponentActivity() {
                         onCopyCrash = {
                             val text = crashText ?: ""
                             getSystemService(ClipboardManager::class.java)
-                                .setPrimaryClip(ClipData.newPlainText("Guard crash", text))
+                                .setPrimaryClip(ClipData.newPlainText("Device owner crash", text))
                             toast(getString(R.string.copied))
                         },
                         onDismissCrash = {
@@ -575,7 +575,7 @@ class MainActivity : ComponentActivity() {
 
     private fun copyComponent() {
         val clipboard = getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("Guard admin", Policy.adminComponent(this)))
+        clipboard.setPrimaryClip(ClipData.newPlainText("Device owner admin", Policy.adminComponent(this)))
         toast(getString(R.string.copied))
     }
 

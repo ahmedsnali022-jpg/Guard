@@ -117,7 +117,7 @@ class DnsVpnService : VpnService() {
             Store.prefs(this).registerOnSharedPreferenceChangeListener(prefListener)
 
             val builder = Builder()
-                .setSession("Guard")
+                .setSession("Device owner")
                 .addAddress(VPN_ADDRESS, 32)
                 .addDnsServer(VPN_DNS)
                 .addRoute(VPN_DNS, 32)

@@ -474,7 +474,7 @@ object Policy {
      */
     fun setVpnTarget(ctx: Context, pkg: String): String? {
         if (!isDeviceOwner(ctx)) {
-            return "Guard is not the device owner, so it cannot set the always-on VPN."
+            return "This app is not the device owner, so it cannot set the always-on VPN."
         }
         val pm = ctx.packageManager
         if (runCatching { pm.getApplicationInfo(pkg, 0) }.isFailure) {

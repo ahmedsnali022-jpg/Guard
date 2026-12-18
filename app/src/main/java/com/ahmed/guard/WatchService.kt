@@ -157,7 +157,7 @@ class WatchService : Service() {
         super.onCreate()
         createChannel()
         val notification: Notification = Notification.Builder(this, CHANNEL)
-            .setContentTitle("Guard is protecting")
+            .setContentTitle("Device owner is protecting")
             .setContentText("App rules are being checked")
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setOngoing(true)
@@ -187,7 +187,7 @@ class WatchService : Service() {
         if (nm.getNotificationChannel(CHANNEL) != null) return
         val channel = NotificationChannel(
             CHANNEL,
-            "Guard protection",
+            "Device owner protection",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
             description = "Keeps app rules checked in the background"

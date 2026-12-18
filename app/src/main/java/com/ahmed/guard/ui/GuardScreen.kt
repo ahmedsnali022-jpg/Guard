@@ -285,7 +285,7 @@ fun loadState(ctx: Context): GuardState {
         problems = Policy.failures() + Policy.readErrors() + listOfNotNull(
             BlockEngine.clockNotice,
             if (!usageOk && rulesNow.values.any { it.mode == com.ahmed.guard.BlockMode.BUDGET }) {
-                "Daily minutes are not being counted: Guard has no Usage access, so no minute limit can fire today."
+                "Daily minutes are not being counted: Device owner has no Usage access, so no minute limit can fire today."
             } else {
                 null
             },

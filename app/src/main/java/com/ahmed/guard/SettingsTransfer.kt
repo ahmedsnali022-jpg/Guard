@@ -55,7 +55,7 @@ object SettingsTransfer {
     /** Writes a file back in, and says what it did in one line. */
     fun restore(ctx: Context, text: String): String {
         val root = runCatching { JSONObject(text) }.getOrNull()
-            ?: return "That file is not a Guard settings file"
+            ?: return "That file is not a Device owner settings file"
         if (root.optInt("format", 0) != VERSION) return "That file is from a different version"
         val edit = Store.prefs(ctx).edit()
         var count = 0

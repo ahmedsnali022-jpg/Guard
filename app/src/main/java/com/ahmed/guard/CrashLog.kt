@@ -44,7 +44,7 @@ object CrashLog {
             append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
             append(", Android ").append(Build.VERSION.RELEASE)
             append(" (API ").append(Build.VERSION.SDK_INT).append(")\n")
-            append("Guard: ").append(version).append('\n')
+            append("Device owner: ").append(version).append('\n')
             append("Thread: ").append(thread.name).append("\n\n")
         }
         runCatching { file(ctx).writeText(head + trace) }
