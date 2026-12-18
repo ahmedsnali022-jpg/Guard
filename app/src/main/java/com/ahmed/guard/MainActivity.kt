@@ -136,15 +136,23 @@ class MainActivity : ComponentActivity() {
                         },
                         onToggle = { key, value ->
                             if (canEdit()) {
-                                // What is installed right now becomes the baseline that
-                                // "remove new apps" compares against.
-                                if (key == Store.AUTO_REMOVE_NEW && value) {
-                                    Store.setSnapshot(this, Store.allPackages(this))
-                                }
-                                Store.setBool(this, key, value)
-                                Policy.apply(this)
-                                if (key == Store.DNS_FILTER) {
-                                    if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
+                                // "Block new apps" is the watcher's lock action, so the
+                                // switch and the New apps row can never disagree. Turning
+                                // it on takes the snapshot: what is here now is not new.
+                                if (key == Store.BLOCK_STORE) {
+                                    if (value) NewApps.takeSnapshot(this)
+                                    Store.setNewAppAction(
+                                        this,
+                                        if (value) Store.NEW_APP_LOCK else Store.NEW_APP_OFF,
+                                    )
+                                    Policy.apply(this)
+                                    WatchService.sync(this)
+                                } else {
+                                    Store.setBool(this, key, value)
+                                    Policy.apply(this)
+                                    if (key == Store.DNS_FILTER) {
+                                        if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
+                                    }
                                 }
                                 reload()
                             }

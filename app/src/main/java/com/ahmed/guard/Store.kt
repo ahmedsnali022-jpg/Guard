@@ -187,7 +187,7 @@ object Store {
         ) {
             return stored
         }
-        if (p.getBoolean(BLOCK_STORE, false)) return NEW_APP_BLOCK
+        if (p.getBoolean(BLOCK_STORE, false)) return NEW_APP_LOCK
         if (p.contains(AUTO_REMOVE_NEW) && !p.getBoolean(AUTO_REMOVE_NEW, true)) return NEW_APP_OFF
         return NEW_APP_LOCK
     }
@@ -195,7 +195,7 @@ object Store {
     fun setNewAppAction(ctx: Context, action: String) {
         prefs(ctx).edit()
             .putString("new_app_action", action)
-            .putBoolean(BLOCK_STORE, action == NEW_APP_BLOCK)
+            .putBoolean(BLOCK_STORE, action == NEW_APP_LOCK)
             .commit()
     }
 
