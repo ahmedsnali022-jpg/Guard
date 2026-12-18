@@ -632,13 +632,6 @@ private fun Content(
                 onClick = onOpenLog,
             )
         }
-        if (state.dnsLocked || (state.dnsMode == "hostname" && state.dnsLiveHost.isNotBlank())) {
-            item {
-                dnsWarning(state.dnsMode, state.dnsLiveHost, state.dnsLocked, state.dnsLockOnly)?.let { note ->
-                    Banner(note)
-                }
-            }
-        }
 
         item { SectionLabel(stringResource(R.string.section_device)) }
         items(SWITCHES.filter { it.key !in NETWORK_KEYS && it.key !in INSTALL_KEYS }) { row ->

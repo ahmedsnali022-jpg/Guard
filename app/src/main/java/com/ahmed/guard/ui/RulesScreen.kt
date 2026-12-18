@@ -55,6 +55,7 @@ fun RulesScreen(
     dnsLiveHost: String,
     dnsLocked: Boolean,
     dnsLockOnly: Boolean,
+    onLockDns: () -> Unit,
     attribution: String,
     attributionOk: Boolean,
     importResult: String?,
@@ -97,12 +98,21 @@ fun RulesScreen(
                 FlatDivider()
             }
 
-            if (dnsLocked || (dnsMode == "hostname" && dnsLiveHost.isNotBlank())) {
+            if (allRules.isNotEmpty() && !dnsLocked) {
+                // The rules exist and Private DNS can still be changed, so they can be
+                // bypassed from Settings. One line and one button, nothing more.
+                item { Banner(stringResource(R.string.dns_bypass_warning)) }
                 item {
-                    dnsWarning(dnsMode, dnsLiveHost, dnsLocked, dnsLockOnly)?.let { note ->
-                        Banner(note)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        SmallButton(stringResource(R.string.dns_lock_it), onLockDns, editable)
                     }
                 }
+            } else if (dnsLocked && dnsMode == "hostname" && dnsLiveHost.isNotBlank()) {
+                // Said once, here, and nowhere else: what the rules cannot do right now.
+                item { Banner(stringResource(R.string.dns_rules_cannot_see, dnsLiveHost)) }
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                         Row(

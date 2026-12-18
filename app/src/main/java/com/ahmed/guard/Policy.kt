@@ -462,6 +462,27 @@ object Policy {
      * Guard's own switch. "Enforced" is only ever claimed when Guard's switch is
      * on and the system confirms the policy is actually active.
      */
+    /**
+     * A rule is only worth something while Private DNS cannot be changed, so the lock
+     * follows the rules: the first rule turns it on, and the log says why.
+     */
+    fun ensureDnsLockForRules(ctx: Context): Boolean {
+        if (!isDeviceOwner(ctx)) return false
+        val hasRules = Rules.all(ctx).isNotEmpty() || Store.domains(ctx).isNotEmpty()
+        if (!hasRules || Store.bool(ctx, Store.DNS_LOCK)) return false
+        Store.setBool(ctx, Store.DNS_LOCK, true)
+        RequestLog.add(
+            LogEntry(
+                time = System.currentTimeMillis(),
+                host = "Private DNS locked because rules exist",
+                app = null,
+                layer = "protection",
+                pattern = null,
+            )
+        )
+        return true
+    }
+
     /** True when a policy forbids changing Private DNS, whoever set it. */
     fun dnsSettingLocked(ctx: Context): Boolean = runCatching {
         ctx.getSystemService(UserManager::class.java)

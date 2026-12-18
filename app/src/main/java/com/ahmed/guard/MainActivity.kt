@@ -150,6 +150,8 @@ class MainActivity : ComponentActivity() {
                                 false
                             } else {
                                 Store.addDomains(this, listOf(domain))
+                                Policy.ensureDnsLockForRules(this)
+                                Policy.apply(this)
                                 reload()
                                 true
                             }
@@ -407,6 +409,13 @@ class MainActivity : ComponentActivity() {
                         dnsLiveHost = state.dnsLiveHost,
                         dnsLocked = state.dnsLocked,
                         dnsLockOnly = state.dnsLockOnly,
+                        onLockDns = {
+                            if (canEdit()) {
+                                Store.setBool(this, Store.DNS_LOCK, true)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
                         attribution = state.attribution,
                         attributionOk = state.attributionOk,
                         importResult = importMessage,
@@ -425,6 +434,8 @@ class MainActivity : ComponentActivity() {
                                 false
                             } else {
                                 Rules.add(this, Rule(action, scope, normalized))
+                                Policy.ensureDnsLockForRules(this)
+                                Policy.apply(this)
                                 reload()
                                 true
                             }
@@ -467,6 +478,8 @@ class MainActivity : ComponentActivity() {
                                     false
                                 } else {
                                     Rules.add(this, Rule(action, pkg, normalized))
+                                    Policy.ensureDnsLockForRules(this)
+                                    Policy.apply(this)
                                     reload()
                                     true
                                 }

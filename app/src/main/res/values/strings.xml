@@ -116,6 +116,9 @@
     <string name="turn_off_dns_lock">Use Device owner\'s rules instead</string>
     <string name="vpn_on_phone_now">On your phone now: %1$s</string>
     <string name="vpn_none_set">none</string>
+    <string name="dns_bypass_warning">Your rules can be bypassed by changing Private DNS. Lock it.</string>
+    <string name="dns_lock_it">Lock it</string>
+    <string name="dns_rules_cannot_see">Private DNS is locked to %1$s, so the rules cannot see a query.</string>
     <string name="dns_warn_set">Your phone sends DNS straight to %1$s over DoT, so Device owner\'s rules cannot see it. Rules only work when Private DNS is off or automatic.</string>
     <string name="dns_warn_locked">Private DNS is locked to %1$s, so nothing can change it, including Device owner\'s own rules. Rules only work when Private DNS is off or automatic.</string>
     <string name="dns_warn_locked_ours">Private DNS is locked to %1$s by your Lock Private DNS switch, so nothing can change it, including Device owner\'s own rules. Rules only work when Private DNS is off or automatic.</string>
