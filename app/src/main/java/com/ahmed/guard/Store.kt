@@ -187,15 +187,21 @@ object Store {
         ) {
             return stored
         }
-        if (p.getBoolean(BLOCK_STORE, false)) return NEW_APP_LOCK
-        if (p.contains(AUTO_REMOVE_NEW) && !p.getBoolean(AUTO_REMOVE_NEW, true)) return NEW_APP_OFF
+        // The old "Block all installs" switch is gone. A phone that only had it on
+        // lands on Off, because its one unique effect was blocking updates, which
+        // is the thing he did not want. The key is then forgotten for good.
+        val hadOldBlock = p.getBoolean(BLOCK_STORE, false)
+        if (hadOldBlock) p.edit().remove(BLOCK_STORE).commit()
+        if (p.contains(AUTO_REMOVE_NEW)) {
+            return if (p.getBoolean(AUTO_REMOVE_NEW, true)) NEW_APP_LOCK else NEW_APP_OFF
+        }
+        if (hadOldBlock) return NEW_APP_OFF
         return NEW_APP_LOCK
     }
 
     fun setNewAppAction(ctx: Context, action: String) {
         prefs(ctx).edit()
             .putString("new_app_action", action)
-            .putBoolean(BLOCK_STORE, action == NEW_APP_LOCK)
             .commit()
     }
 

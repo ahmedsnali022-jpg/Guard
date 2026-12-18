@@ -74,7 +74,6 @@ class SwitchRow(val key: String, val titleRes: Int, val descRes: Int?)
 val NETWORK_KEYS = listOf(Store.VPN_LOCK, Store.DNS_LOCK)
 val INSTALL_KEYS = listOf(
     Store.BLOCK_SIDELOAD,
-    Store.BLOCK_STORE,
     Store.HIDE_STORES,
     Store.BLOCK_ALL_UNINSTALL,
     Store.BLOCK_APPS_CONTROL,
@@ -84,7 +83,6 @@ val SWITCHES = listOf(
     SwitchRow(Store.VPN_LOCK, R.string.sw_vpn_lock, R.string.sw_vpn_lock_desc),
     SwitchRow(Store.DNS_LOCK, R.string.sw_dns_lock, R.string.sw_dns_lock_desc),
     SwitchRow(Store.BLOCK_SIDELOAD, R.string.sw_block_sideload, R.string.sw_block_sideload_desc),
-    SwitchRow(Store.BLOCK_STORE, R.string.sw_block_store, R.string.sw_block_store_desc),
     SwitchRow(Store.HIDE_STORES, R.string.sw_hide_stores, R.string.sw_hide_stores_desc),
     SwitchRow(Store.BLOCK_USERS, R.string.sw_block_users, R.string.sw_block_users_desc),
     SwitchRow(Store.BLOCK_SAFE_MODE, R.string.sw_block_safe_mode, null),

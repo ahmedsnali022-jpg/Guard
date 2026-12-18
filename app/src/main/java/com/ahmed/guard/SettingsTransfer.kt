@@ -20,7 +20,7 @@ object SettingsTransfer {
     private val TRANSIENT = setOf(
         "snapshot", "auto_blocked", "install_window", "install_window_until",
         "uninstall_all_applied", "lock_until", "transfer_ready", "time_lock",
-        "battery_hint_done", "suspended_before",
+        "battery_hint_done", "suspended_before", "block_store",
     )
 
     fun export(ctx: Context): String {

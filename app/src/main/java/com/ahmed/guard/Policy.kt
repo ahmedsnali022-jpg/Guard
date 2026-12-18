@@ -470,7 +470,6 @@ object Policy {
         return when {
             wanted && live -> Enforced.YES
             !wanted && live -> Enforced.NOT_GUARDS
-            wanted && !live && key == Store.BLOCK_STORE && Store.installWindowOpen(ctx) -> Enforced.PAUSED
             else -> Enforced.NO
         }
     }
@@ -499,8 +498,6 @@ object Policy {
             }
             // Not a device-policy restriction: the real test is whether the filter runs.
             Store.DNS_FILTER -> DnsVpnService.running
-            // The block-new-apps switch is a watcher now, not a restriction.
-            Store.BLOCK_STORE -> Store.newAppAction(ctx) == Store.NEW_APP_LOCK
             Store.HIDE_STORES -> {
                 val stores = Store.storePackages(ctx)
                 stores.isNotEmpty() && stores.all {
