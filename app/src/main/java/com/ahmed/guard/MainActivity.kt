@@ -169,6 +169,15 @@ class MainActivity : ComponentActivity() {
                                 reload()
                             }
                         },
+                        onChooseMechanism = { mech ->
+                            if (canEdit()) {
+                                Store.setLockMechanism(this, mech)
+                                // Nothing to arm once the lock is gone.
+                                if (mech == Store.MECH_NONE) Store.setTransferReadyAt(this, 0L)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
                         onSetPassword = { old, fresh ->
                             when {
                                 !canEdit() -> "Locked. Unlock Device owner to change this."
@@ -311,12 +320,6 @@ class MainActivity : ComponentActivity() {
                         onOpenInstallWindow = {
                             if (canEdit()) {
                                 InstallWindow.open(this)
-                                reload()
-                            }
-                        },
-                        onReapply = {
-                            if (canEdit()) {
-                                Policy.apply(this)
                                 reload()
                             }
                         },

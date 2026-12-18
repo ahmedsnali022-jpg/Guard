@@ -109,10 +109,12 @@ fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
     val fg = if (enabled) Accent else TextDim
     Box(
         Modifier
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(99.dp))
             .border(1.dp, if (enabled) Accent.copy(alpha = 0.6f) else Line, RoundedCornerShape(99.dp))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(text, color = fg, fontFamily = Sans, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
@@ -146,7 +148,7 @@ fun GuardTopBar(title: String, onLog: () -> Unit, onRules: () -> Unit) {
 @Composable
 private fun GlyphButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(RoundedCornerShape(99.dp)).clickable(onClick = onClick),
+        Modifier.size(48.dp).clip(RoundedCornerShape(99.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         content()

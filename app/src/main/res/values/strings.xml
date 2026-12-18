@@ -57,6 +57,15 @@
     <string name="lock_month">1 month</string>
     <string name="lock_three_months">3 months</string>
     <string name="lock_six_months">6 months</string>
+    <string name="lock_mech_password">Password</string>
+    <string name="lock_mech_password_sub">The password opens the app</string>
+    <string name="lock_mech_time">Time</string>
+    <string name="lock_mech_time_sub">Locked for a period you choose, then open until you lock it again</string>
+    <string name="lock_mech_none">No lock</string>
+    <string name="lock_mech_none_sub">Anyone holding the phone can change everything</string>
+    <string name="transfer_locked_state">Locked until %1$s. Transfer opens when the period ends.</string>
+    <string name="transfer_needs_password">Needs your password</string>
+    <string name="transfer_no_lock">No lock set: arming works right away</string>
     <string name="lock_hint">While locked, nothing in this app can change. When the period ends it stays open until you lock it again.</string>
     <string name="password_set">Set a password</string>
     <string name="password_change">Change password</string>
@@ -112,7 +121,6 @@
     <string name="no_rules">No rules yet.</string>
     <string name="attribution">Attribution</string>
     <string name="attribution_unavailable">This phone does not name the app behind a lookup (the manufacturer enabled enforceDnsUid), so per-app rules cannot fire. Global rules still work.</string>
-    <string name="dns_lock_banner">Rules are not applied while Private DNS is locked to NextDNS: queries go straight to NextDNS over DoT and never reach Device owner\'s filter.</string>
     <string name="turn_off_dns_lock">Use Device owner\'s rules instead</string>
     <string name="vpn_on_phone_now">On your phone now: %1$s</string>
     <string name="vpn_none_set">none</string>
@@ -170,11 +178,6 @@
     <string name="enforced_elsewhere">On, not set by Device owner</string>
     <string name="sw_hide_stores">Hide the store apps</string>
     <string name="sw_hide_stores_desc">Removes Play Store and any other store app from the launcher and the app list. Nothing can be installed from an app that cannot be opened. Turn this off to get the icon back.</string>
-    <string name="reapply_title">Write the switches again</string>
-    <string name="reapply_sub_ok">Everything written, nothing failed</string>
-    <string name="reapply_sub_problems">%1$d calls failed, see Status</string>
-    <string name="reapply_hint">Reads every policy from the system and writes Device owner\'s switches again. Use it after changing something outside Device owner, or if a row looks stale.</string>
-    <string name="reapply_action">Re-apply</string>
     <string name="update_window_title">Update window</string>
     <string name="update_window_closed">Closed. Device owner cannot be updated while the store block is on.</string>
     <string name="update_window_open">Open, %1$d minutes left</string>
@@ -291,6 +294,7 @@
     <string name="allow_installs_hint">Lifts the install block for fifteen minutes and puts it back by itself, even if the app is never opened again. Use it to update apps from the store or to install an APK.</string>
     <string name="new_app_action_hint">Remove uninstalls the app silently. Lock suspends it and leaves it installed, so it can be restored. If the chosen one fails, Device owner tries the other and says so in the list above. System apps cannot be uninstalled, so they are always locked.</string>
     <string name="lock_only">Lock only</string>
+    <string name="dns_lock_only_field_note">This is the DNS already on your phone. Lock only keeps it and stops changes.</string>
     <string name="dns_lock_only_sub">Keep the Private DNS you have and stop changes</string>
     <string name="vpn_lock_only_sub">Keep the VPN app you have and stop changes</string>
 </resources>

@@ -327,6 +327,27 @@ object Store {
 
     // Lock: a time period during which nothing inside can change.
 
+    // Which lock mechanism he chose. Nothing is chosen until he chooses one.
+
+    const val MECH_PASSWORD = "password"
+    const val MECH_TIME = "time"
+    const val MECH_NONE = "none"
+
+    /** The chosen mechanism, or empty when he has not chosen yet. */
+    fun lockMechanism(ctx: Context): String {
+        val stored = prefs(ctx).getString("lock_mechanism", null)
+        if (stored == MECH_PASSWORD || stored == MECH_TIME || stored == MECH_NONE) return stored
+        return when {
+            Pin.isSet(ctx) -> MECH_PASSWORD
+            isTimeLocked(ctx) -> MECH_TIME
+            else -> ""
+        }
+    }
+
+    fun setLockMechanism(ctx: Context, value: String) {
+        prefs(ctx).edit().putString("lock_mechanism", value).commit()
+    }
+
     const val KEY_LOCK = "time_lock"
 
     /** Wall deadline, for display. */

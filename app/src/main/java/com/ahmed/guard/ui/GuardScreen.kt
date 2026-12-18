@@ -120,6 +120,8 @@ data class GuardState(
     val filterRunning: Boolean = false,
     val error: String? = null,
     val pinSet: Boolean = false,
+    /** The lock mechanism he chose: password, time, none, or empty when nothing is chosen. */
+    val lockMechanism: String = "",
     val transferTargets: List<Pair<String, String>> = emptyList(),
     val vpnPackage: String = "",
     /** The always-on VPN the phone reports right now, which is the only truth. */
@@ -275,6 +277,7 @@ fun loadState(ctx: Context): GuardState {
         filterRunning = DnsVpnService.running,
         error = Policy.lastError,
         pinSet = Pin.isSet(ctx),
+        lockMechanism = Store.lockMechanism(ctx),
         transferTargets = targets,
         installedApps = apps,
         vpnPackage = Store.vpnPackage(ctx),
@@ -328,6 +331,7 @@ fun GuardScreen(
     onRemoveDomain: (String) -> Unit,
     onToggleProtected: (String, Boolean) -> Unit,
     onSetPassword: (String, String) -> String?,
+    onChooseMechanism: (String) -> Unit,
     onLockFor: (Long) -> Unit,
     onCopyComponent: () -> Unit,
     onRequestTransfer: () -> Unit,
@@ -343,7 +347,6 @@ fun GuardScreen(
     onToggleBlocked: (String, Boolean) -> Unit = { _, _ -> },
     onToggleHideBlocked: (Boolean) -> Unit = {},
     onClearAutoBlocked: () -> Unit = {},
-    onReapply: () -> Unit = {},
     onOpenInstallWindow: () -> Unit = {},
     onImportSettings: () -> Unit = {},
     onToggleBlockAllUninstall: (Boolean) -> Unit = {},
@@ -400,6 +403,7 @@ fun GuardScreen(
                 onRemoveDomain = onRemoveDomain,
                 onToggleProtected = onToggleProtected,
                 onSetPassword = onSetPassword,
+                onChooseMechanism = onChooseMechanism,
                 onLockFor = onLockFor,
                 onCopyComponent = onCopyComponent,
                 onRequestTransfer = onRequestTransfer,
@@ -412,7 +416,6 @@ fun GuardScreen(
                 onToggleBlocked = onToggleBlocked,
                 onToggleHideBlocked = onToggleHideBlocked,
                 onClearAutoBlocked = onClearAutoBlocked,
-                onReapply = onReapply,
                 onOpenInstallWindow = onOpenInstallWindow,
                 onImportSettings = onImportSettings,
                 onToggleBlockAllUninstall = onToggleBlockAllUninstall,
@@ -439,6 +442,7 @@ private fun Content(
     onRemoveDomain: (String) -> Unit,
     onToggleProtected: (String, Boolean) -> Unit,
     onSetPassword: (String, String) -> String?,
+    onChooseMechanism: (String) -> Unit,
     onLockFor: (Long) -> Unit,
     onCopyComponent: () -> Unit,
     onRequestTransfer: () -> Unit,
@@ -451,7 +455,6 @@ private fun Content(
     onToggleBlocked: (String, Boolean) -> Unit,
     onToggleHideBlocked: (Boolean) -> Unit,
     onClearAutoBlocked: () -> Unit,
-    onReapply: () -> Unit,
     onOpenInstallWindow: () -> Unit,
     onImportSettings: () -> Unit,
     onToggleBlockAllUninstall: (Boolean) -> Unit,
@@ -476,18 +479,6 @@ private fun Content(
     var showDns by remember { mutableStateOf(false) }
 
     LazyColumn(modifier = modifier.fillMaxWidth()) {
-        item {
-            ActionRow(
-                label = stringResource(R.string.reapply_title),
-                sub = if (state.problems.isEmpty()) stringResource(R.string.reapply_sub_ok)
-                else stringResource(R.string.reapply_sub_problems, state.problems.size),
-                info = stringResource(R.string.reapply_hint),
-                action = stringResource(R.string.reapply_action),
-                enabled = editable,
-                onClick = onReapply,
-            )
-        }
-
         item {
             ActionRow(
                 label = stringResource(R.string.import_settings_title),
@@ -653,6 +644,11 @@ private fun Content(
             LockCard(
                 state = state,
                 editable = editable,
+                onChooseMechanism = { mech ->
+                    onChooseMechanism(mech)
+                    // Choosing a password when none is set opens the field at once.
+                    if (mech == Store.MECH_PASSWORD && !state.pinSet) showPin = true
+                },
                 onSetPassword = { showPin = true },
                 onLockFor = onLockFor,
             )
@@ -683,7 +679,12 @@ private fun Content(
             StatusActionRow(
                 label = stringResource(R.string.status_transfer),
                 info = stringResource(R.string.info_transfer),
-                note = if (waiting) stringResource(R.string.transfer_wait, fmt(state.transferReadyAt)) else null,
+                note = when {
+                    waiting -> stringResource(R.string.transfer_wait, fmt(state.transferReadyAt))
+                    state.timeLocked -> stringResource(R.string.transfer_locked_state, fmt(state.lockUntil))
+                    state.pinSet -> stringResource(R.string.transfer_needs_password)
+                    else -> stringResource(R.string.transfer_no_lock)
+                },
                 action = if (ready) stringResource(R.string.transfer_now) else stringResource(R.string.transfer_request),
                 enabled = if (ready) true else editable && state.transferReadyAt == 0L,
                 onClick = { if (ready) showTransfer = true else onRequestTransfer() },
@@ -892,15 +893,21 @@ private fun SwitchCard(
 /** The small "i" that opens a switch explanation, so rows stay one line. */
 @Composable
 fun InfoDot(onClick: () -> Unit) {
+    // A 48dp target with an 18dp glyph inside it, so a tap lands on the dot and not
+    // on the title beside it.
     Box(
-        modifier = Modifier
-            .size(18.dp)
-            .clip(CircleShape)
-            .border(1.dp, Line, CircleShape)
-            .clickable(onClick = onClick),
+        modifier = Modifier.size(48.dp).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text("i", color = TextDim, fontSize = 11.sp)
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .border(1.dp, TextMain, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("i", color = TextMain, fontSize = 12.sp)
+        }
     }
 }
 
@@ -959,6 +966,7 @@ private fun DomainsCard(
 private fun LockCard(
     state: GuardState,
     editable: Boolean,
+    onChooseMechanism: (String) -> Unit,
     onSetPassword: () -> Unit,
     onLockFor: (Long) -> Unit,
 ) {
@@ -975,24 +983,71 @@ private fun LockCard(
             fontSize = 14.sp,
         )
         Text(stringResource(R.string.lock_hint), color = TextDim, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            SmallButton(
-                stringResource(if (state.pinSet) R.string.password_change else R.string.password_set),
-                onSetPassword,
-                true,
-            )
+        // One mechanism at a time, and only its own controls are shown.
+        MechanismRow(
+            title = stringResource(R.string.lock_mech_password),
+            subtitle = stringResource(R.string.lock_mech_password_sub),
+            chosen = state.lockMechanism == Store.MECH_PASSWORD,
+            editable = editable,
+        ) { onChooseMechanism(Store.MECH_PASSWORD) }
+        if (state.lockMechanism == Store.MECH_PASSWORD) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SmallButton(
+                    stringResource(if (state.pinSet) R.string.password_change else R.string.password_set),
+                    onSetPassword,
+                    true,
+                )
+            }
+            if (state.pinSet) Text(stringResource(R.string.pin_desc), color = TextDim, fontSize = 12.sp)
         }
-        if (state.pinSet) Text(stringResource(R.string.pin_desc), color = TextDim, fontSize = 12.sp)
-        Text(stringResource(R.string.lock_for), color = TextDim, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            SmallButton(stringResource(R.string.lock_week), { onLockFor(7 * day) }, editable)
-            SmallButton(stringResource(R.string.lock_month), { onLockFor(30 * day) }, editable)
+        MechanismRow(
+            title = stringResource(R.string.lock_mech_time),
+            subtitle = stringResource(R.string.lock_mech_time_sub),
+            chosen = state.lockMechanism == Store.MECH_TIME,
+            editable = editable,
+        ) { onChooseMechanism(Store.MECH_TIME) }
+        if (state.lockMechanism == Store.MECH_TIME) {
+            Text(stringResource(R.string.lock_for), color = TextDim, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SmallButton(stringResource(R.string.lock_week), { onLockFor(7 * day) }, editable)
+                SmallButton(stringResource(R.string.lock_month), { onLockFor(30 * day) }, editable)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SmallButton(stringResource(R.string.lock_three_months), { onLockFor(90 * day) }, editable)
+                SmallButton(stringResource(R.string.lock_six_months), { onLockFor(180 * day) }, editable)
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            SmallButton(stringResource(R.string.lock_three_months), { onLockFor(90 * day) }, editable)
-            SmallButton(stringResource(R.string.lock_six_months), { onLockFor(180 * day) }, editable)
-        }
+        MechanismRow(
+            title = stringResource(R.string.lock_mech_none),
+            subtitle = stringResource(R.string.lock_mech_none_sub),
+            chosen = state.lockMechanism == Store.MECH_NONE,
+            editable = editable,
+        ) { onChooseMechanism(Store.MECH_NONE) }
     }
+}
+
+/** One of the three lock mechanisms: filled dot and accent title when it is in force. */
+@Composable
+private fun MechanismRow(
+    title: String,
+    subtitle: String,
+    chosen: Boolean,
+    editable: Boolean,
+    onClick: () -> Unit,
+) {
+    ListRow(
+        title = title,
+        subtitle = subtitle,
+        titleColor = if (chosen) Accent else Color.White,
+        onClick = if (editable) onClick else null,
+        trailing = {
+            Text(
+                if (chosen) "\u25CF" else "\u25CB",
+                color = if (chosen) Accent else TextDim,
+                fontSize = 18.sp,
+            )
+        },
+    )
 }
 
 /**
@@ -1384,6 +1439,8 @@ private fun DnsDialog(
         title = { Text(stringResource(R.string.dns_title)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                // With Lock only chosen the field is the DNS the phone already has: it
+                // is shown, muted and not editable, so it cannot read as a default choice.
                 OutlinedTextField(
                     value = input,
                     onValueChange = {
@@ -1391,10 +1448,18 @@ private fun DnsDialog(
                         selected = null
                     },
                     singleLine = true,
-                    enabled = editable,
+                    enabled = editable && !lockOnly,
                     label = { Text(stringResource(R.string.dns_host_label)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (lockOnly) {
+                    Text(
+                        stringResource(R.string.dns_lock_only_field_note),
+                        color = TextDim,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
                 Text(
                     stringResource(R.string.dns_presets),
                     color = TextDim,
@@ -1406,7 +1471,11 @@ private fun DnsDialog(
                         title = name,
                         subtitle = host,
                         titleColor = if (selected == host) Accent else Color.White,
-                        onClick = if (editable) ({ input = host; selected = host }) else null,
+                        onClick = if (editable) ({
+                            lockOnly = false
+                            input = host
+                            selected = host
+                        }) else null,
                         trailing = {
                             Text(
                                 if (selected == host) "\u25CF" else "\u25CB",
