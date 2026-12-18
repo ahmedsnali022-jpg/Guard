@@ -195,13 +195,21 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenLog = { screen = Screen.LOG },
                         onSetVpnPackage = { pkg ->
-                            if (canEdit() && pkg.isNotBlank()) {
-                                Store.setVpnLockOnly(this, false)
-                                Store.setVpnPackage(this, pkg)
-                                if (pkg == packageName) GuardApp.startFilter(this)
-                                else GuardApp.stopFilter(this)
-                                Policy.apply(this)
-                                reload()
+                            when {
+                                !canEdit() -> "Locked. Unlock Guard to change this."
+                                pkg.isBlank() -> "No app was chosen."
+                                else -> {
+                                    Store.setVpnLockOnly(this, false)
+                                    Store.setVpnPackage(this, pkg)
+                                    val problem = Policy.setVpnTarget(this, pkg)
+                                    if (problem == null) {
+                                        if (pkg == packageName) GuardApp.startFilter(this)
+                                        else GuardApp.stopFilter(this)
+                                    }
+                                    Policy.apply(this)
+                                    reload()
+                                    problem
+                                }
                             }
                         },
                         onSetDnsHost = { host ->
@@ -375,7 +383,9 @@ class MainActivity : ComponentActivity() {
                         allRules = state.rules,
                         apps = state.installedApps,
                         editable = canEdit(),
-                        dnsLockOn = Store.bool(this, Store.DNS_LOCK),
+                        dnsMode = state.dnsMode,
+                        dnsLiveHost = state.dnsLiveHost,
+                        dnsLocked = state.dnsLocked,
                         attribution = state.attribution,
                         attributionOk = state.attributionOk,
                         importResult = importMessage,

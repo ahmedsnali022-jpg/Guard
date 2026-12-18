@@ -88,13 +88,19 @@ object Policy {
                 false
             }
             when {
-                // Lock only: keep whatever VPN is already the always-on one.
-                want && lockOnly && lockdown -> {
-                    if (current != null) dpm.setAlwaysOnVpnPackage(admin, current, false)
+                // Off: give the slot back.
+                !want -> if (current != null) dpm.setAlwaysOnVpnPackage(admin, null, false)
+                // Lock only: keep whatever VPN is already in the slot, and never force
+                // one. The setting is frozen by the restriction below, which is the
+                // whole point of this choice.
+                lockOnly -> {
+                    if (current != null && lockdown) {
+                        dpm.setAlwaysOnVpnPackage(admin, current, false)
+                    }
                 }
-                want && !lockOnly && (current != target || lockdown) ->
+                // A named app is the target, whether the slot is empty or holds another.
+                current != target || lockdown ->
                     dpm.setAlwaysOnVpnPackage(admin, target, false)
-                !want && current != null -> dpm.setAlwaysOnVpnPackage(admin, null, false)
             }
             if (want) dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
             else dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
@@ -456,6 +462,39 @@ object Policy {
      * Guard's own switch. "Enforced" is only ever claimed when Guard's switch is
      * on and the system confirms the policy is actually active.
      */
+    /** True when a policy forbids changing Private DNS, whoever set it. */
+    fun dnsSettingLocked(ctx: Context): Boolean = runCatching {
+        ctx.getSystemService(UserManager::class.java)
+            .hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+    }.getOrDefault(false)
+
+    /**
+     * Points the always-on slot at one package and says in words why Android
+     * refused, so the picker can show the reason instead of closing on nothing.
+     */
+    fun setVpnTarget(ctx: Context, pkg: String): String? {
+        if (!isDeviceOwner(ctx)) {
+            return "Guard is not the device owner, so it cannot set the always-on VPN."
+        }
+        val pm = ctx.packageManager
+        if (runCatching { pm.getApplicationInfo(pkg, 0) }.isFailure) {
+            return "$pkg is not installed on this phone."
+        }
+        val offers = runCatching {
+            @Suppress("DEPRECATION")
+            pm.queryIntentServices(android.content.Intent("android.net.VpnService"), 0)
+                .any { it.serviceInfo?.packageName == pkg }
+        }.getOrDefault(false)
+        if (!offers) return "$pkg has no VPN service, so Android will not accept it here."
+        return try {
+            dpm(ctx).setAlwaysOnVpnPackage(admin(ctx), pkg, false)
+            null
+        } catch (e: Exception) {
+            val why = e.message?.take(120)?.replace('\n', ' ')
+            "Android refused: ${e.javaClass.simpleName}" + if (why != null) ": $why" else ""
+        }
+    }
+
     fun stateOf(ctx: Context, key: String): Enforced {
         if (!isDeviceOwner(ctx)) return Enforced.NEEDS_OWNER
         val wanted = Store.bool(ctx, key, key != Store.BLOCK_STORE_INSTALLS)

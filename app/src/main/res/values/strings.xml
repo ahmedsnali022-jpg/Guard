@@ -110,6 +110,12 @@
     <string name="attribution_unavailable">This phone does not name the app behind a lookup (the manufacturer enabled enforceDnsUid), so per-app rules cannot fire. Global rules still work.</string>
     <string name="dns_lock_banner">Rules are not applied while Private DNS is locked to NextDNS: queries go straight to NextDNS over DoT and never reach Guard\'s filter.</string>
     <string name="turn_off_dns_lock">Use Guard\'s rules instead</string>
+    <string name="vpn_on_phone_now">On your phone now: %1$s</string>
+    <string name="vpn_none_set">none</string>
+    <string name="dns_warn_set">Your phone sends DNS straight to %1$s over DoT, so Guard\'s rules cannot see it. Rules only work when Private DNS is off or automatic.</string>
+    <string name="dns_warn_locked">Private DNS is locked to %1$s, so nothing can change it, including Guard\'s own rules. Rules only work when Private DNS is off or automatic.</string>
+    <string name="dns_warn_locked_none">Private DNS is locked, so nothing can change it, including Guard\'s own rules. Rules only work when Private DNS is off or automatic.</string>
+    <string name="dns_guard_rules_cost">This sets Private DNS to Automatic and takes NextDNS off this phone. Your NextDNS lists stay in your NextDNS account, and picking the NextDNS host again puts it back.</string>
     <string name="webview_note">Pages inside an app\'s WebView count as that app. To restrict them, add a rule for the app that shows them.</string>
     <string name="log_title">Recent requests</string>
     <string name="log_empty">Nothing blocked yet.</string>

@@ -51,7 +51,9 @@ fun RulesScreen(
     allRules: List<Rule>,
     apps: List<Pair<String, String>>,
     editable: Boolean,
-    dnsLockOn: Boolean,
+    dnsMode: String,
+    dnsLiveHost: String,
+    dnsLocked: Boolean,
     attribution: String,
     attributionOk: Boolean,
     importResult: String?,
@@ -94,14 +96,22 @@ fun RulesScreen(
                 FlatDivider()
             }
 
-            if (dnsLockOn) {
-                item { Banner(stringResource(R.string.dns_lock_banner)) }
+            dnsWarning(dnsMode, dnsLiveHost, dnsLocked)?.let { note ->
+                item { Banner(note) }
                 item {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        SmallButton(stringResource(R.string.turn_off_dns_lock), onTurnOffDnsLock, editable)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            SmallButton(stringResource(R.string.turn_off_dns_lock), onTurnOffDnsLock, editable)
+                        }
+                        Text(
+                            stringResource(R.string.dns_guard_rules_cost),
+                            color = TextDim,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
                     }
                 }
             }

@@ -122,8 +122,15 @@ data class GuardState(
     val pinSet: Boolean = false,
     val transferTargets: List<Pair<String, String>> = emptyList(),
     val vpnPackage: String = "",
+    /** The always-on VPN the phone reports right now, which is the only truth. */
+    val vpnCurrent: String? = null,
     val vpnApps: List<Pair<String, String>> = emptyList(),
     val dnsHost: String = "",
+    /** What Private DNS is set to on the phone right now, read from the system. */
+    val dnsMode: String = "",
+    val dnsLiveHost: String = "",
+    /** A policy forbids changing it, whoever set the policy. */
+    val dnsLocked: Boolean = false,
     val blockedApps: Set<String> = emptySet(),
     val hideBlocked: Boolean = false,
     val autoBlocked: List<Triple<String, Long, String>> = emptyList(),
@@ -155,6 +162,18 @@ private fun label(ctx: Context, pkg: String): String = try {
     pkg
 }
 
+/**
+ * The one line that says what Private DNS is doing right now. Two states, because
+ * they are two different things: set by hand to a host, or frozen by a policy.
+ */
+@Composable
+fun dnsWarning(mode: String, host: String, locked: Boolean): String? = when {
+    locked && host.isNotBlank() -> stringResource(R.string.dns_warn_locked, host)
+    locked -> stringResource(R.string.dns_warn_locked_none)
+    mode == "hostname" && host.isNotBlank() -> stringResource(R.string.dns_warn_set, host)
+    else -> null
+}
+
 /** Installed apps that can hold the always-on VPN slot: Guard first, then every VpnService. */
 private fun vpnApps(ctx: Context): List<Pair<String, String>> {
     val found = ArrayList<Pair<String, String>>()
@@ -171,8 +190,11 @@ private fun vpnApps(ctx: Context): List<Pair<String, String>> {
     } catch (e: Exception) {
         // only Guard
     }
+    // The stored choice is only listed while it is actually installed. Otherwise a
+    // stale package from an earlier app would sit in the list forever.
     val current = Store.vpnPackage(ctx)
-    if (found.none { it.first == current }) found.add(current to current)
+    val installed = runCatching { ctx.packageManager.getApplicationInfo(current, 0) }.isSuccess
+    if (installed && found.none { it.first == current }) found.add(current to label(ctx, current))
     return found
 }
 
@@ -220,6 +242,18 @@ fun loadState(ctx: Context): GuardState {
 
     val rulesNow = AppRules.all(ctx)
     val usageOk = BlockEngine.usageAllowed(ctx)
+    val vpnCurrent = if (Policy.isDeviceOwner(ctx)) {
+        runCatching { Policy.dpm(ctx).getAlwaysOnVpnPackage(Policy.admin(ctx)) }.getOrNull()
+    } else {
+        null
+    }
+    val dnsMode = runCatching {
+        android.provider.Settings.Global.getString(ctx.contentResolver, "private_dns_mode")
+    }.getOrNull().orEmpty()
+    val dnsLiveHost = runCatching {
+        android.provider.Settings.Global.getString(ctx.contentResolver, "private_dns_specifier")
+    }.getOrNull().orEmpty()
+    val dnsLocked = Policy.dnsSettingLocked(ctx)
 
     return GuardState(
         owner = Policy.isDeviceOwner(ctx),
@@ -238,8 +272,12 @@ fun loadState(ctx: Context): GuardState {
         transferTargets = targets,
         installedApps = apps,
         vpnPackage = Store.vpnPackage(ctx),
+        vpnCurrent = vpnCurrent,
         vpnApps = vpnApps(ctx),
         dnsHost = Store.dnsHost(ctx),
+        dnsMode = dnsMode,
+        dnsLiveHost = dnsLiveHost,
+        dnsLocked = dnsLocked,
         blockedApps = Store.blockedApps(ctx),
         hideBlocked = Store.bool(ctx, Store.HIDE_BLOCKED, false),
         autoBlocked = Store.autoBlocked(ctx),
@@ -292,7 +330,7 @@ fun GuardScreen(
     crash: String? = null,
     onCopyCrash: () -> Unit = {},
     onDismissCrash: () -> Unit = {},
-    onSetVpnPackage: (String) -> Unit = {},
+    onSetVpnPackage: (String) -> String? = { null },
     onSetDnsHost: (String) -> Unit = {},
     onToggleBlocked: (String, Boolean) -> Unit = { _, _ -> },
     onToggleHideBlocked: (Boolean) -> Unit = {},
@@ -400,7 +438,7 @@ private fun Content(
     onRelease: () -> Unit,
     onOpenRules: (Boolean) -> Unit,
     onOpenLog: () -> Unit,
-    onSetVpnPackage: (String) -> Unit,
+    onSetVpnPackage: (String) -> String?,
     onSetDnsHost: (String) -> Unit,
     onToggleBlocked: (String, Boolean) -> Unit,
     onToggleHideBlocked: (Boolean) -> Unit,
@@ -426,6 +464,7 @@ private fun Content(
     var showTransfer by remember { mutableStateOf(false) }
     var showBlocked by remember { mutableStateOf(false) }
     var showVpn by remember { mutableStateOf(false) }
+    var vpnError by remember { mutableStateOf<String?>(null) }
     var showDns by remember { mutableStateOf(false) }
 
     LazyColumn(modifier = modifier.fillMaxWidth()) {
@@ -544,7 +583,7 @@ private fun Content(
                 info = stringResource(R.string.vpn_app_hint),
                 action = stringResource(R.string.change),
                 enabled = editable,
-                onClick = { showVpn = true },
+                onClick = { vpnError = null; showVpn = true },
             )
         }
         item {
@@ -585,8 +624,8 @@ private fun Content(
                 onClick = onOpenLog,
             )
         }
-        if (state.values[Store.DNS_LOCK] == true) {
-            item { Banner(stringResource(R.string.dns_lock_banner)) }
+        dnsWarning(state.dnsMode, state.dnsLiveHost, state.dnsLocked)?.let { note ->
+            item { Banner(note) }
         }
 
         item { SectionLabel(stringResource(R.string.section_device)) }
@@ -723,23 +762,36 @@ private fun Content(
     if (showVpn) {
         VpnPickerDialog(
             apps = state.vpnApps,
-            current = state.vpnPackage,
-            onPick = {
-                onSetVpnPackage(it)
-                showVpn = false
+            // The marker follows what the phone reports, and falls back to the choice
+            // only while nothing is in the slot yet.
+            current = state.vpnCurrent ?: state.vpnPackage,
+            systemCurrent = state.vpnCurrent,
+            error = vpnError,
+            onPick = { pkg ->
+                val problem = onSetVpnPackage(pkg)
+                if (problem == null) {
+                    vpnError = null
+                    showVpn = false
+                } else {
+                    // Stay open and say why, so a refusal is never silent.
+                    vpnError = problem
+                }
             },
             onLockOnly = {
+                vpnError = null
                 onVpnLockOnly()
                 showVpn = false
             },
-            onDismiss = { showVpn = false },
+            onDismiss = { showVpn = false; vpnError = null },
         )
     }
 
     if (showDns) {
         DnsDialog(
-            current = state.dnsHost,
-            locked = state.values[Store.DNS_LOCK] == true,
+            current = state.dnsLiveHost.ifBlank { state.dnsHost },
+            mode = state.dnsMode,
+            liveHost = state.dnsLiveHost,
+            policyLocked = state.dnsLocked,
             editable = editable,
             onSet = {
                 onSetDnsHost(it)
@@ -1209,6 +1261,8 @@ private fun StatusBlock(state: GuardState) {
 private fun VpnPickerDialog(
     apps: List<Pair<String, String>>,
     current: String,
+    systemCurrent: String?,
+    error: String?,
     onPick: (String) -> Unit,
     onLockOnly: () -> Unit,
     onDismiss: () -> Unit,
@@ -1218,6 +1272,24 @@ private fun VpnPickerDialog(
         title = { Text(stringResource(R.string.vpn_app_title)) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(
+                        R.string.vpn_on_phone_now,
+                        systemCurrent?.let { p -> apps.firstOrNull { it.first == p }?.second ?: p }
+                            ?: stringResource(R.string.vpn_none_set),
+                    ),
+                    color = TextDim,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                if (error != null) {
+                    Text(
+                        error,
+                        color = Danger,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
                 ListRow(
                     title = stringResource(R.string.lock_only),
                     subtitle = stringResource(R.string.vpn_lock_only_sub),
@@ -1245,7 +1317,9 @@ private fun VpnPickerDialog(
 @Composable
 private fun DnsDialog(
     current: String,
-    locked: Boolean,
+    mode: String,
+    liveHost: String,
+    policyLocked: Boolean,
     editable: Boolean,
     onSet: (String) -> Unit,
     onLockOnly: () -> Unit,
@@ -1305,9 +1379,9 @@ private fun DnsDialog(
                         )
                     },
                 )
-                if (locked) {
+                dnsWarning(mode, liveHost, policyLocked)?.let { note ->
                     Text(
-                        stringResource(R.string.dns_lock_banner),
+                        note,
                         color = Danger,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 12.dp),

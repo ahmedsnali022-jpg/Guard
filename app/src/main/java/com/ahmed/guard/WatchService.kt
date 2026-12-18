@@ -25,12 +25,25 @@ class WatchService : Service() {
         private const val IDLE_MS = 15 * 60_000L
         private const val RUNNING_APP_MS = 5_000L
 
+        /** How often to look while the screen is on and some app has a daily budget. */
+        private const val BUDGET_WATCH_MS = 10_000L
+
+        @Volatile
+        private var wakeRequested = false
+
+        private fun screenOn(ctx: Context): Boolean = runCatching {
+            ctx.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true
+        }.getOrDefault(false)
+
         fun nextWait(ctx: Context): Long {
             val rules = AppRules.all(ctx)
             val budgeted = rules.filterValues { it.mode == BlockMode.BUDGET }.keys
-            if (budgeted.isNotEmpty() && budgetedInForeground(ctx, budgeted)) {
-                // A limited app is on screen: count closely so the budget lands on time.
-                return RUNNING_APP_MS
+            // A minute limit only matters while the screen is on, and an app coming to
+            // the front has to be noticed within seconds, so the sleep is short then
+            // and long while the screen is off. The event itself carries its own time,
+            // so a pass that arrives a few seconds late still counts exactly.
+            if (budgeted.isNotEmpty() && screenOn(ctx)) {
+                return if (budgetedInForeground(ctx, budgeted)) RUNNING_APP_MS else BUDGET_WATCH_MS
             }
             val scheduled = rules.filterValues { it.mode == BlockMode.SCHEDULE }.values
             val untilBoundary = nextBoundaryMs(scheduled)
@@ -165,6 +178,7 @@ class WatchService : Service() {
         running = true
         Policy.watchError = null
         registerInstallWatcher()
+        registerScreenWatcher()
         startTicker()
     }
 
@@ -195,6 +209,35 @@ class WatchService : Service() {
         runCatching { registerReceiver(receiver, filter) }.onSuccess { installReceiver = receiver }
     }
 
+    /** The screen coming on is when a limited app can come to the front, so look at once. */
+    private var screenReceiver: android.content.BroadcastReceiver? = null
+
+    private fun registerScreenWatcher() {
+        if (screenReceiver != null) return
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                wakeRequested = true
+            }
+        }
+        runCatching { registerReceiver(receiver, filter) }.onSuccess { screenReceiver = receiver }
+    }
+
+    /** Sleeps in short slices so a screen-on is acted on at once instead of after a long wait. */
+    private fun sleepFor(ms: Long) {
+        var left = ms
+        while (running && left > 0L) {
+            if (wakeRequested) break
+            val slice = minOf(left, 5_000L)
+            Thread.sleep(slice)
+            left -= slice
+        }
+        wakeRequested = false
+    }
+
     private fun startTicker() {
         if (ticker != null) return
         val t = Thread {
@@ -207,7 +250,7 @@ class WatchService : Service() {
                 runCatching { NewApps.poll(this) }
                 val wait = nextWait(this)
                 try {
-                    Thread.sleep(wait)
+                    sleepFor(wait)
                 } catch (e: InterruptedException) {
                     return@Thread
                 }
@@ -233,6 +276,8 @@ class WatchService : Service() {
         ticker = null
         installReceiver?.let { runCatching { unregisterReceiver(it) } }
         installReceiver = null
+        screenReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenReceiver = null
         super.onDestroy()
     }
 }
