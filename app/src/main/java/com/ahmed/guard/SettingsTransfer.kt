@@ -21,6 +21,8 @@ object SettingsTransfer {
         "snapshot", "auto_blocked", "install_window", "install_window_until",
         "uninstall_all_applied", "lock_until", "transfer_ready", "time_lock",
         "battery_hint_done", "suspended_before", "block_store",
+        // Nothing about the password leaves the phone, not even the hash.
+        "pin_hash", "pin_salt", "pin_fails", "pin_wait", "pin_iter",
     )
 
     fun export(ctx: Context): String {

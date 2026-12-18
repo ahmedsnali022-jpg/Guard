@@ -319,7 +319,7 @@ fun GuardScreen(
     onAddDomain: (String) -> Boolean,
     onRemoveDomain: (String) -> Unit,
     onToggleProtected: (String, Boolean) -> Unit,
-    onSetPin: (String) -> Unit,
+    onSetPassword: (String, String) -> String?,
     onLockFor: (Long) -> Unit,
     onCopyComponent: () -> Unit,
     onRequestTransfer: () -> Unit,
@@ -391,7 +391,7 @@ fun GuardScreen(
                 onAddDomain = onAddDomain,
                 onRemoveDomain = onRemoveDomain,
                 onToggleProtected = onToggleProtected,
-                onSetPin = onSetPin,
+                onSetPassword = onSetPassword,
                 onLockFor = onLockFor,
                 onCopyComponent = onCopyComponent,
                 onRequestTransfer = onRequestTransfer,
@@ -430,7 +430,7 @@ private fun Content(
     onAddDomain: (String) -> Boolean,
     onRemoveDomain: (String) -> Unit,
     onToggleProtected: (String, Boolean) -> Unit,
-    onSetPin: (String) -> Unit,
+    onSetPassword: (String, String) -> String?,
     onLockFor: (Long) -> Unit,
     onCopyComponent: () -> Unit,
     onRequestTransfer: () -> Unit,
@@ -652,7 +652,7 @@ private fun Content(
             LockCard(
                 state = state,
                 editable = editable,
-                onSetPin = { showPin = true },
+                onSetPassword = { _, _ -> showPin = true },
                 onLockFor = onLockFor,
             )
         }
@@ -716,12 +716,13 @@ private fun Content(
     }
 
     if (showPin) {
-        PinDialog(
-            hasPin = state.pinSet,
+        PasswordDialog(
+            hasPassword = state.pinSet,
             onDismiss = { showPin = false },
-            onSave = {
-                onSetPin(it)
-                showPin = false
+            onSave = { old, fresh ->
+                val problem = onSetPassword(old, fresh)
+                if (problem == null) showPin = false
+                problem
             },
         )
     }
@@ -957,7 +958,7 @@ private fun DomainsCard(
 private fun LockCard(
     state: GuardState,
     editable: Boolean,
-    onSetPin: () -> Unit,
+    onSetPassword: () -> Unit,
     onLockFor: (Long) -> Unit,
 ) {
     val day = 24L * 60L * 60L * 1000L
@@ -974,7 +975,11 @@ private fun LockCard(
         )
         Text(stringResource(R.string.lock_hint), color = TextDim, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            SmallButton(stringResource(if (state.pinSet) R.string.pin_change else R.string.pin_set), onSetPin, true)
+            SmallButton(
+                stringResource(if (state.pinSet) R.string.password_change else R.string.password_set),
+                onSetPassword,
+                true,
+            )
         }
         if (state.pinSet) Text(stringResource(R.string.pin_desc), color = TextDim, fontSize = 12.sp)
         Text(stringResource(R.string.lock_for), color = TextDim, fontSize = 12.sp)
@@ -989,21 +994,49 @@ private fun LockCard(
     }
 }
 
+/**
+ * Setting or changing the lock password. Any characters, four to a hundred and
+ * twenty eight, typed twice, with the current one first when one is already set.
+ */
 @Composable
-private fun PinDialog(hasPin: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var pin by remember { mutableStateOf("") }
+private fun PasswordDialog(
+    hasPassword: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> String?,
+) {
+    var old by remember { mutableStateOf("") }
+    var fresh by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (hasPin) R.string.pin_change else R.string.pin_set)) },
+        title = {
+            Text(stringResource(if (hasPassword) R.string.password_change else R.string.password_set))
+        },
         text = {
             Column {
-                PinField(pin, { pin = it }, stringResource(R.string.enter_pin))
+                if (hasPassword) {
+                    PasswordField(old, { old = it }, stringResource(R.string.password_current))
+                }
+                PasswordField(fresh, { fresh = it }, stringResource(R.string.password_new))
+                PasswordField(confirm, { confirm = it }, stringResource(R.string.password_confirm))
+                problem?.let {
+                    Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(pin) }, enabled = pin.length >= 4) {
-                Text(stringResource(R.string.pin_save))
-            }
+            TextButton(
+                onClick = {
+                    problem = when {
+                        hasPassword && old.isEmpty() -> "Enter your current password."
+                        fresh.length < com.ahmed.guard.Pin.MIN_LEN ||
+                            fresh.length > com.ahmed.guard.Pin.MAX_LEN -> "Use 4 to 128 characters."
+                        fresh != confirm -> "The two passwords do not match."
+                        else -> onSave(old, fresh)
+                    }
+                },
+            ) { Text(stringResource(R.string.password_save)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.pin_cancel)) }

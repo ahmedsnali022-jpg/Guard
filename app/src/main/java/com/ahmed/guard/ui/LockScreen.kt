@@ -33,7 +33,7 @@ fun LockScreen(onUnlock: (String) -> Pin.Result) {
     ) {
         Wordmark(stringResource(R.string.app_name))
         Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-            PinField(pin, { pin = it }, stringResource(R.string.enter_pin))
+            PasswordField(pin, { pin = it }, stringResource(R.string.enter_pin))
             message?.let {
                 Text(it, color = Danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             }
@@ -41,9 +41,9 @@ fun LockScreen(onUnlock: (String) -> Pin.Result) {
                 onClick = {
                     when (val result = onUnlock(pin)) {
                         is Pin.Result.Ok -> message = null
-                        is Pin.Result.Wrong -> message = "Wrong PIN. ${result.left} tries left."
+                        is Pin.Result.Wrong -> message = "Wrong password. ${result.left} tries left."
                         is Pin.Result.Wait -> message = "Wait ${result.minutes} minutes."
-                        is Pin.Result.NotSet -> message = null
+                        else -> message = null
                     }
                     pin = ""
                 },

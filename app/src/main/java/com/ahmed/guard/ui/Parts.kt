@@ -28,6 +28,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -192,6 +195,33 @@ fun PinField(value: String, onValueChange: (String) -> Unit, label: String) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/** A free text password field: any characters, any length, with show and hide. */
+@Composable
+fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
+    var visible by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { if (it.length <= 128) onValueChange(it) },
+            label = { Text(label) },
+            singleLine = true,
+            visualTransformation = if (visible) {
+                androidx.compose.ui.text.input.VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(
+            onClick = { visible = !visible },
+            modifier = Modifier.align(Alignment.End),
+        ) {
+            Text(if (visible) "Hide" else "Show", fontSize = 12.sp, color = Accent)
+        }
+    }
 }
 
 /** Pill switch: accent when on, dark grey when off, knob slides. */

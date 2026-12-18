@@ -58,13 +58,17 @@
     <string name="lock_three_months">3 months</string>
     <string name="lock_six_months">6 months</string>
     <string name="lock_hint">While locked, nothing inside Guard can change. When the period ends it stays open until you lock it again.</string>
-    <string name="pin_set">Set PIN</string>
-    <string name="pin_change">Change PIN</string>
-    <string name="pin_desc">A PIN is asked every time Guard is opened.</string>
-    <string name="enter_pin">Enter PIN</string>
-    <string name="pin_wrong">Wrong PIN. %1$d tries left.</string>
+    <string name="password_set">Set a password</string>
+    <string name="password_change">Change password</string>
+    <string name="pin_desc">The password is asked every time Guard is opened. There is no recovery: forgetting it means uninstalling Guard, and that gives up device owner.</string>
+    <string name="enter_pin">Enter your password</string>
+    <string name="pin_wrong">Wrong password. %1$d tries left.</string>
     <string name="pin_wait">Wait %1$d minutes.</string>
     <string name="pin_save">Save</string>
+    <string name="password_current">Current password</string>
+    <string name="password_new">New password</string>
+    <string name="password_confirm">Repeat the new password</string>
+    <string name="password_save">Save</string>
     <string name="pin_cancel">Cancel</string>
 
     <string name="transfer_code_label">Paste this into Andoff\'s Transfer ownership:</string>
@@ -85,7 +89,7 @@
     <string name="last_error">Last error</string>
 
     <string name="close">Close</string>
-    <string name="need_pin_first">Set a PIN first.</string>
+    <string name="need_pin_first">Set a password first.</string>
 
     <string name="section_rules">Network rules</string>
     <string name="rules_title">Network rules</string>

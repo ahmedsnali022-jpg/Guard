@@ -167,15 +167,35 @@ class MainActivity : ComponentActivity() {
                                 reload()
                             }
                         },
-                        onSetPin = { pin ->
-                            if (pin.length >= 4) {
-                                Pin.set(this, pin)
-                                Session.unlocked = true
-                                reload()
+                        onSetPassword = { old, fresh ->
+                            when {
+                                !canEdit() -> "Locked. Unlock Guard to change this."
+                                !Pin.acceptable(fresh) -> "Use 4 to 128 characters."
+                                Pin.isSet(this) -> when (val r = Pin.change(this, old, fresh)) {
+                                    is Pin.Result.Ok -> {
+                                        Session.unlocked = true
+                                        reload()
+                                        null
+                                    }
+                                    is Pin.Result.Wrong -> "Wrong password. ${r.left} tries left."
+                                    is Pin.Result.Wait -> "Wait ${r.minutes} minutes."
+                                    is Pin.Result.Mismatch -> "The two passwords do not match."
+                                    is Pin.Result.BadLength -> "Use 4 to 128 characters."
+                                    is Pin.Result.NotSet -> "No password is set."
+                                }
+                                else -> if (Pin.set(this, fresh)) {
+                                    Session.unlocked = true
+                                    reload()
+                                    null
+                                } else {
+                                    "Use 4 to 128 characters."
+                                }
                             }
                         },
                         onLockFor = { millis ->
                             if (canEdit()) {
+                                // An armed transfer must not outlive the lock that follows it.
+                                Store.setTransferReadyAt(this, 0L)
                                 Monotonic.set(this, Store.KEY_LOCK, millis)
                                 reload()
                             }
@@ -501,18 +521,20 @@ class MainActivity : ComponentActivity() {
                                 )) {
                                     androidx.compose.material3.TextButton(
                                         onClick = {
-                                            Store.setNewAppAction(this@MainActivity, choice.first)
-                                            // "New" means "arrived after this choice", so the
-                                            // list of what is already here is taken now.
-                                            if (choice.first == Store.NEW_APP_LOCK ||
-                                                choice.first == Store.NEW_APP_REMOVE
-                                            ) {
-                                                NewApps.takeSnapshot(this@MainActivity)
+                                            if (canEdit()) {
+                                                Store.setNewAppAction(this@MainActivity, choice.first)
+                                                // "New" means "arrived after this choice", so the
+                                                // list of what is already here is taken now.
+                                                if (choice.first == Store.NEW_APP_LOCK ||
+                                                    choice.first == Store.NEW_APP_REMOVE
+                                                ) {
+                                                    NewApps.takeSnapshot(this@MainActivity)
+                                                }
+                                                Policy.apply(this@MainActivity)
+                                                WatchService.sync(this@MainActivity)
+                                                reload()
                                             }
-                                            Policy.apply(this@MainActivity)
-                                            WatchService.sync(this@MainActivity)
                                             showNewAppAction = false
-                                            reload()
                                         },
                                     ) {
                                         androidx.compose.material3.Text(choice.second, fontSize = 16.sp)
@@ -559,6 +581,9 @@ class MainActivity : ComponentActivity() {
 
     private fun transferTo(component: String) {
         if (!Policy.isDeviceOwner(this)) return
+        // Handing the phone to another app is a loosening step, so it obeys the lock
+        // as well as the armed window.
+        if (!canEdit()) return
         if (System.currentTimeMillis() < Store.transferReadyAt(this)) return
         val target = ComponentName.unflattenFromString(component) ?: return
         try {
@@ -572,6 +597,7 @@ class MainActivity : ComponentActivity() {
 
     private fun release() {
         if (!Policy.isDeviceOwner(this)) return
+        if (!canEdit()) return
         if (System.currentTimeMillis() < Store.transferReadyAt(this)) return
         try {
             val dpm = Policy.dpm(this)
