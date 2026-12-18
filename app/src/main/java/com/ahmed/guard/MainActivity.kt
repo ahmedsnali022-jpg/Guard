@@ -406,6 +406,7 @@ class MainActivity : ComponentActivity() {
                         dnsMode = state.dnsMode,
                         dnsLiveHost = state.dnsLiveHost,
                         dnsLocked = state.dnsLocked,
+                        dnsLockOnly = state.dnsLockOnly,
                         attribution = state.attribution,
                         attributionOk = state.attributionOk,
                         importResult = importMessage,

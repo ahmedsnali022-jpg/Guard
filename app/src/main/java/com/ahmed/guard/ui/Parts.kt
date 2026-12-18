@@ -283,7 +283,8 @@ fun ListRow(
                         subtitle,
                         color = TextDim,
                         fontSize = 14.sp,
-                        maxLines = 1,
+                        // Long explanations wrap instead of being cut off.
+                        maxLines = 4,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }

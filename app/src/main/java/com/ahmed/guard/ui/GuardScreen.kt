@@ -133,6 +133,8 @@ data class GuardState(
     val dnsLiveHost: String = "",
     /** A policy forbids changing it, whoever set the policy. */
     val dnsLocked: Boolean = false,
+    /** The lock is this app's own Lock Private DNS switch. */
+    val dnsLockOnly: Boolean = false,
     val blockedApps: Set<String> = emptySet(),
     val hideBlocked: Boolean = false,
     val autoBlocked: List<Triple<String, Long, String>> = emptyList(),
@@ -169,7 +171,9 @@ private fun label(ctx: Context, pkg: String): String = try {
  * they are two different things: set by hand to a host, or frozen by a policy.
  */
 @Composable
-fun dnsWarning(mode: String, host: String, locked: Boolean): String? = when {
+fun dnsWarning(mode: String, host: String, locked: Boolean, byUs: Boolean): String? = when {
+    locked && host.isNotBlank() && byUs -> stringResource(R.string.dns_warn_locked_ours, host)
+    locked && byUs -> stringResource(R.string.dns_warn_locked_ours_none)
     locked && host.isNotBlank() -> stringResource(R.string.dns_warn_locked, host)
     locked -> stringResource(R.string.dns_warn_locked_none)
     mode == "hostname" && host.isNotBlank() -> stringResource(R.string.dns_warn_set, host)
@@ -281,6 +285,7 @@ fun loadState(ctx: Context): GuardState {
         dnsMode = dnsMode,
         dnsLiveHost = dnsLiveHost,
         dnsLocked = dnsLocked,
+        dnsLockOnly = Store.dnsLockOnly(ctx),
         blockedApps = Store.blockedApps(ctx),
         hideBlocked = Store.bool(ctx, Store.HIDE_BLOCKED, false),
         autoBlocked = Store.autoBlocked(ctx),
@@ -629,7 +634,7 @@ private fun Content(
         }
         if (state.dnsLocked || (state.dnsMode == "hostname" && state.dnsLiveHost.isNotBlank())) {
             item {
-                dnsWarning(state.dnsMode, state.dnsLiveHost, state.dnsLocked)?.let { note ->
+                dnsWarning(state.dnsMode, state.dnsLiveHost, state.dnsLocked, state.dnsLockOnly)?.let { note ->
                     Banner(note)
                 }
             }
@@ -798,14 +803,16 @@ private fun Content(
             mode = state.dnsMode,
             liveHost = state.dnsLiveHost,
             policyLocked = state.dnsLocked,
+            policyLockOurs = state.dnsLockOnly,
+            appliedLockOnly = state.dnsLockOnly,
             editable = editable,
             onSet = {
                 onSetDnsHost(it)
-                showDns = false
+                onRefresh()
             },
             onLockOnly = {
                 onDnsLockOnly()
-                showDns = false
+                onRefresh()
             },
             onOff = {
                 onToggle(Store.DNS_LOCK, false)
@@ -1363,6 +1370,8 @@ private fun DnsDialog(
     mode: String,
     liveHost: String,
     policyLocked: Boolean,
+    policyLockOurs: Boolean,
+    appliedLockOnly: Boolean,
     editable: Boolean,
     onSet: (String) -> Unit,
     onLockOnly: () -> Unit,
@@ -1370,8 +1379,13 @@ private fun DnsDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember(current) { mutableStateOf(current) }
-    var selected by remember(current) { mutableStateOf<String?>(null) }
-    var lockOnly by remember { mutableStateOf(false) }
+    // The preset that matches what the phone is using carries the dot, and none does
+    // when the applied host is not one of them.
+    var selected by remember(current) {
+        mutableStateOf<String?>(DNS_PRESETS.firstOrNull { it.second == current }?.second)
+    }
+    // The choice already applied is shown as chosen, not as a blank slate.
+    var lockOnly by remember(appliedLockOnly) { mutableStateOf(appliedLockOnly) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dns_title)) },
@@ -1422,7 +1436,7 @@ private fun DnsDialog(
                         )
                     },
                 )
-                dnsWarning(mode, liveHost, policyLocked)?.let { note ->
+                dnsWarning(mode, liveHost, policyLocked, policyLockOurs)?.let { note ->
                     Text(
                         note,
                         color = Danger,

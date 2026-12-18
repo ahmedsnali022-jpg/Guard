@@ -54,6 +54,7 @@ fun RulesScreen(
     dnsMode: String,
     dnsLiveHost: String,
     dnsLocked: Boolean,
+    dnsLockOnly: Boolean,
     attribution: String,
     attributionOk: Boolean,
     importResult: String?,
@@ -98,7 +99,7 @@ fun RulesScreen(
 
             if (dnsLocked || (dnsMode == "hostname" && dnsLiveHost.isNotBlank())) {
                 item {
-                    dnsWarning(dnsMode, dnsLiveHost, dnsLocked)?.let { note ->
+                    dnsWarning(dnsMode, dnsLiveHost, dnsLocked, dnsLockOnly)?.let { note ->
                         Banner(note)
                     }
                 }
