@@ -652,7 +652,7 @@ private fun Content(
             LockCard(
                 state = state,
                 editable = editable,
-                onSetPassword = { _, _ -> showPin = true },
+                onSetPassword = { showPin = true },
                 onLockFor = onLockFor,
             )
         }
