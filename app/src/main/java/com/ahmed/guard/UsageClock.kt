@@ -11,61 +11,40 @@ import java.util.Calendar
  * to recover time that passed while the watcher was not running.
  */
 object UsageClock {
-    /** The local day as a plain number, so days can be compared. */
-    private fun dayIndex(): Long {
-        val now = System.currentTimeMillis()
-        val offset = java.util.TimeZone.getDefault().getOffset(now)
-        return Math.floorDiv(now + offset, 86_400_000L)
-    }
-
     private fun p(ctx: Context, key: String) = Store.prefs(ctx)
 
     private fun keyAcc(pkg: String) = "usage_acc_$pkg"
     private fun keyStart(pkg: String) = "usage_start_$pkg"
-    private fun keyDay(pkg: String) = "usage_day_$pkg"
-    private fun keyDayMono(pkg: String) = "usage_day_mono_$pkg"
+    private fun keyWinTotal(pkg: String) = "usage_win_$pkg"
+    private fun keyWinLast(pkg: String) = "usage_win_last_$pkg"
 
-    private const val A_DAY_MS = 24L * 60L * 60L * 1000L
+    private const val WINDOW_MS = 24L * 60L * 60L * 1000L
 
     /**
-     * Rolls the daily budget only when the phone's date has genuinely moved on.
-     * A date moved forward on its own is not enough: a full day has to have passed on
-     * the monotonic clock since this budget day started. A date moved backwards never
-     * rolls, and a time zone change is treated the same way, because it only shifts
-     * the day index by one.
+     * Moves the budget window on, using nothing but elapsed time since boot. The
+     * window rolls when a full 24 hours of elapsed time have passed, never when the
+     * calendar date changes, so moving the clock or the date cannot reopen an app.
      *
-     * The one exception is a reboot: the monotonic clock restarts with the phone, so a
-     * forward date change of a day or two right after a reboot is accepted, otherwise
-     * budgets would stop resetting for as long as the phone stays up.
+     * A reboot restarts the elapsed clock. That can only lose time, never add it, so
+     * the window continues where it was instead of resetting.
      */
-    private fun rollIfNewDay(ctx: Context, pkg: String) {
-        val prefs = p(ctx, "")
-        val stored = prefs.getLong(keyDay(pkg), Long.MIN_VALUE)
-        val index = dayIndex()
-        val mono = SystemClock.elapsedRealtime()
-        if (stored == Long.MIN_VALUE) {
-            prefs.edit()
-                .putLong(keyDay(pkg), index)
-                .putLong(keyDayMono(pkg), mono)
-                .commit()
-            return
+    private fun advanceWindow(prefs: android.content.SharedPreferences, pkg: String) {
+        val now = SystemClock.elapsedRealtime()
+        val last = prefs.getLong(keyWinLast(pkg), 0L)
+        var total = prefs.getLong(keyWinTotal(pkg), 0L)
+        if (last > 0L && now >= last) total += now - last
+        var rolled = false
+        if (total >= WINDOW_MS) {
+            total = 0L
+            rolled = true
         }
-        if (index == stored) return
-        val anchor = prefs.getLong(keyDayMono(pkg), 0L)
-        val rebooted = anchor > mono
-        val sinceStart = if (rebooted) 0L else (mono - anchor).coerceAtLeast(0L)
-        val forward = index > stored
-        val rolledByReboot = rebooted && forward && (index - stored) in 1L..2L
-        if (forward && (sinceStart >= A_DAY_MS || rolledByReboot)) {
-            prefs.edit()
-                .putLong(keyAcc(pkg), 0L)
-                .putLong(keyStart(pkg), 0L)
-                .putLong(keyDay(pkg), index)
-                .putLong(keyDayMono(pkg), mono)
-                .commit()
+        val edit = prefs.edit()
+            .putLong(keyWinTotal(pkg), total)
+            .putLong(keyWinLast(pkg), now)
+        if (rolled) {
+            edit.putLong(keyAcc(pkg), 0L).putLong(keyStart(pkg), 0L)
         }
-        // Anything else keeps counting on the same budget: a clock jump alone never
-        // reopens an app.
+        edit.commit()
     }
 
     /**
@@ -79,31 +58,30 @@ object UsageClock {
         return SystemClock.elapsedRealtime() - lag
     }
 
-    fun markForeground(ctx: Context, pkg: String, eventWallMs: Long = System.currentTimeMillis()) {
-        rollIfNewDay(ctx, pkg)
+    fun markForeground(ctx: Context, pkg: String) {
         val prefs = p(ctx, "")
+        advanceWindow(prefs, pkg)
         if (prefs.getLong(keyStart(pkg), 0L) == 0L) {
-            prefs.edit().putLong(keyStart(pkg), monoAt(eventWallMs).coerceAtLeast(1L)).commit()
+            prefs.edit().putLong(keyStart(pkg), SystemClock.elapsedRealtime()).commit()
         }
     }
 
-    fun markBackground(ctx: Context, pkg: String, eventWallMs: Long = System.currentTimeMillis()) {
-        rollIfNewDay(ctx, pkg)
+    fun markBackground(ctx: Context, pkg: String) {
         val prefs = p(ctx, "")
+        advanceWindow(prefs, pkg)
         val start = prefs.getLong(keyStart(pkg), 0L)
         if (start <= 0L) return
-        val add = (monoAt(eventWallMs) - start)
-            .coerceIn(0L, 24L * 60L * 60L * 1000L)
+        val add = (SystemClock.elapsedRealtime() - start).coerceAtLeast(0L)
         prefs.edit()
             .putLong(keyAcc(pkg), prefs.getLong(keyAcc(pkg), 0L) + add)
             .putLong(keyStart(pkg), 0L)
             .commit()
     }
 
-    /** Our own count for today, including the run in progress. */
+    /** Our own count in this window, including the run in progress. */
     fun ownMs(ctx: Context, pkg: String): Long {
-        rollIfNewDay(ctx, pkg)
         val prefs = p(ctx, "")
+        advanceWindow(prefs, pkg)
         val acc = prefs.getLong(keyAcc(pkg), 0L)
         val start = prefs.getLong(keyStart(pkg), 0L)
         return if (start > 0L) acc + (SystemClock.elapsedRealtime() - start) else acc
@@ -116,8 +94,8 @@ object UsageClock {
      */
     fun seedFromSystem(ctx: Context, pkg: String, systemMs: Long) {
         if (systemMs <= 0L) return
-        rollIfNewDay(ctx, pkg)
         val prefs = p(ctx, "")
+        advanceWindow(prefs, pkg)
         if (prefs.getLong(keyAcc(pkg), 0L) != 0L) return
         if (prefs.getLong(keyStart(pkg), 0L) != 0L) return
         prefs.edit().putLong(keyAcc(pkg), systemMs).commit()

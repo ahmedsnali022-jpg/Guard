@@ -74,17 +74,17 @@ class WatchService : Service() {
                     android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> {
                         last = event.packageName
                         if (packages.contains(event.packageName)) {
-                            UsageClock.markForeground(ctx, event.packageName, event.timeStamp)
+                            UsageClock.markForeground(ctx, event.packageName)
                         }
                     }
                     android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED,
                     android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED -> {
                         if (packages.contains(event.packageName)) {
-                            UsageClock.markBackground(ctx, event.packageName, event.timeStamp)
+                            UsageClock.markBackground(ctx, event.packageName)
                         }
                     }
                     android.app.usage.UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                        for (pkg in packages) UsageClock.markBackground(ctx, pkg, event.timeStamp)
+                        for (pkg in packages) UsageClock.markBackground(ctx, pkg)
                         last = null
                     }
                 }
