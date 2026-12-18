@@ -498,6 +498,12 @@ object Policy {
     fun stateOf(ctx: Context, key: String): Enforced {
         if (!isDeviceOwner(ctx)) return Enforced.NEEDS_OWNER
         val wanted = Store.bool(ctx, key, key != Store.BLOCK_STORE_INSTALLS)
+        // The two watcher rows hold no device restriction of their own, so nothing
+        // outside Guard can be enforcing them. They are on exactly when the switch is
+        // on and the watcher is running, and "not set by Guard" cannot apply to them.
+        if (key == Store.BLOCK_STORE_INSTALLS || key == Store.AUTO_REMOVE_NEW) {
+            return if (wanted && WatchService.running) Enforced.YES else Enforced.NO
+        }
         val live = try {
             liveEnforced(ctx, key)
         } catch (e: Exception) {
