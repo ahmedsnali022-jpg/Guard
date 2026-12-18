@@ -64,7 +64,7 @@ fun RulesScreen(
     onAdd: (Action, String?, String) -> Boolean,
     onDelete: (Rule) -> Unit,
     onImport: (Action) -> Unit,
-    onTurnOffDnsLock: () -> Unit,
+    onSwitchDnsOff: () -> Unit,
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -111,22 +111,15 @@ fun RulesScreen(
                     }
                 }
             } else if (dnsLocked && dnsMode == "hostname" && dnsLiveHost.isNotBlank()) {
-                // Said once, here, and nowhere else: what the rules cannot do right now.
-                item { Banner(stringResource(R.string.dns_rules_cannot_see, dnsLiveHost)) }
+                // Said once, here, and nowhere else. The way out is Off with the lock
+                // still on, never unlocking.
+                item { Banner(stringResource(R.string.dns_warn_host_locked, dnsLiveHost)) }
                 item {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            SmallButton(stringResource(R.string.turn_off_dns_lock), onTurnOffDnsLock, editable)
-                        }
-                        Text(
-                            stringResource(R.string.dns_guard_rules_cost),
-                            color = TextDim,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        SmallButton(stringResource(R.string.dns_switch_off), onSwitchDnsOff, editable)
                     }
                 }
             }

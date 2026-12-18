@@ -243,9 +243,22 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        onSetDnsMode = { mode ->
+                            if (canEdit()) {
+                                Store.setDnsLockOnly(this, false)
+                                Store.setDnsMode(this, mode)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
                         onSetDnsHost = { host ->
                             if (canEdit()) {
                                 Store.setDnsLockOnly(this, false)
+                                Store.setDnsMode(this, Store.DNS_MODE_HOST)
+                                // Said once, at the moment he chooses it.
+                                if (Rules.all(this).isNotEmpty() || Store.domains(this).isNotEmpty()) {
+                                    toast("A DoT host answers before the tunnel, so your rules will stop working.")
+                                }
                                 val clean = Store.normalizeHost(host)
                                 Store.setDnsHost(this, clean ?: host.trim().lowercase())
                                 Policy.apply(this)
@@ -422,7 +435,18 @@ class MainActivity : ComponentActivity() {
                         dnsLockOnly = state.dnsLockOnly,
                         onLockDns = {
                             if (canEdit()) {
+                                // The pair that works: no DoT host, and the setting frozen.
+                                Store.setDnsLockOnly(this, false)
+                                Store.setDnsMode(this, Store.DNS_MODE_OFF)
                                 Store.setBool(this, Store.DNS_LOCK, true)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onSwitchDnsOff = {
+                            if (canEdit()) {
+                                Store.setDnsLockOnly(this, false)
+                                Store.setDnsMode(this, Store.DNS_MODE_OFF)
                                 Policy.apply(this)
                                 reload()
                             }

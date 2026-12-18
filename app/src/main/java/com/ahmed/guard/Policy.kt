@@ -106,35 +106,44 @@ object Policy {
             else dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
         }.onFailure { fail("VPN", it) }
 
-        // 2. Private DNS pinned to whatever DoT host he chose, then locked against changes.
+        // 2. Private DNS: Off, Automatic, or a DoT host, then locked against changes.
+        // The lock and the mode are separate on purpose: Off plus locked is the state
+        // where the rules work and nothing can change the setting behind them.
         runCatching {
             val want = Store.bool(ctx, Store.DNS_LOCK)
             val lockOnly = Store.dnsLockOnly(ctx)
+            val mode = Store.dnsMode(ctx)
             val host = Store.dnsHost(ctx)
-            if (want && lockOnly) {
-                // Freeze the setting as it is, without touching the provider.
-                dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
-            } else if (want && host.isNotBlank()) {
-                val already = dpm.getGlobalPrivateDnsMode(admin) ==
-                    DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
-                    dpm.getGlobalPrivateDnsHost(admin) == host
-                if (!already) {
-                    val result = dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)
-                    if (result != DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
-                        // Leave DNS working rather than lock him onto a resolver that does not answer.
-                        fail("Private DNS", IllegalStateException(privateDnsError(result)))
+            if (!lockOnly) {
+                when (mode) {
+                    Store.DNS_MODE_OFF -> {
+                        if (dpm.getGlobalPrivateDnsMode(admin) != DevicePolicyManager.PRIVATE_DNS_MODE_OFF) {
+                            dpm.setGlobalPrivateDnsModeOff(admin)
+                        }
+                    }
+                    Store.DNS_MODE_HOST -> if (host.isNotBlank()) {
+                        val already = dpm.getGlobalPrivateDnsMode(admin) ==
+                            DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
+                            dpm.getGlobalPrivateDnsHost(admin) == host
+                        if (!already) {
+                            val result = dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)
+                            if (result != DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
+                                // Leave DNS working rather than pin him to a resolver that does not answer.
+                                fail("Private DNS", IllegalStateException(privateDnsError(result)))
+                            }
+                        }
+                    }
+                    else -> {
+                        if (dpm.getGlobalPrivateDnsMode(admin) !=
+                            DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC
+                        ) {
+                            dpm.setGlobalPrivateDnsModeOpportunistic(admin)
+                        }
                     }
                 }
-                if (dpm.getGlobalPrivateDnsMode(admin) ==
-                    DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME
-                ) {
-                    dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
-                }
-            } else {
-                // Off: release the pin and the lock, back to Automatic. He can set Off in Settings.
-                dpm.setGlobalPrivateDnsModeOpportunistic(admin)
-                dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
             }
+            if (want) dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+            else dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
         }.onFailure { fail("Private DNS", it) }
 
         // 3. Install restrictions. Off means all three are cleared, whoever set them.
@@ -470,6 +479,10 @@ object Policy {
         if (!isDeviceOwner(ctx)) return false
         val hasRules = Rules.all(ctx).isNotEmpty() || Store.domains(ctx).isNotEmpty()
         if (!hasRules || Store.bool(ctx, Store.DNS_LOCK)) return false
+        // Off plus locked: nothing resolves ahead of the tunnel, and nothing can change
+        // the setting. That is the pair the rules need.
+        Store.setDnsMode(ctx, Store.DNS_MODE_OFF)
+        Store.setDnsLockOnly(ctx, false)
         Store.setBool(ctx, Store.DNS_LOCK, true)
         RequestLog.add(
             LogEntry(

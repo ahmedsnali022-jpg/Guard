@@ -97,6 +97,23 @@ object Store {
         prefs(ctx).edit().putString(KEY_DNS_HOST, host).commit()
     }
 
+    // What Private DNS should be: off, automatic, or pinned to a host. Off is the
+    // mode the filter needs, because a DoT host resolves before the tunnel sees it.
+    const val DNS_MODE_OFF = "off"
+    const val DNS_MODE_AUTO = "auto"
+    const val DNS_MODE_HOST = "host"
+
+    fun dnsMode(ctx: Context): String {
+        val stored = prefs(ctx).getString("dns_mode", null)
+        if (stored == DNS_MODE_OFF || stored == DNS_MODE_AUTO || stored == DNS_MODE_HOST) return stored
+        // An install from before this choice existed had a host pinned.
+        return DNS_MODE_HOST
+    }
+
+    fun setDnsMode(ctx: Context, value: String) {
+        prefs(ctx).edit().putString("dns_mode", value).commit()
+    }
+
     /** Lock the setting without choosing a provider. */
     fun dnsLockOnly(ctx: Context): Boolean = prefs(ctx).getBoolean("dns_lock_only", false)
 

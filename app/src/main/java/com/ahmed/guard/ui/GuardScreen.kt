@@ -143,6 +143,8 @@ data class GuardState(
     val dnsLocked: Boolean = false,
     /** The lock is this app's own Lock Private DNS switch. */
     val dnsLockOnly: Boolean = false,
+    /** What Private DNS is set to: off, auto or host. */
+    val dnsModeChoice: String = "host",
     val blockedApps: Set<String> = emptySet(),
     val hideBlocked: Boolean = false,
     val autoBlocked: List<Triple<String, Long, String>> = emptyList(),
@@ -178,15 +180,17 @@ private fun label(ctx: Context, pkg: String): String = try {
  * The one line that says what Private DNS is doing right now. Two states, because
  * they are two different things: set by hand to a host, or frozen by a policy.
  */
+/**
+ * The only case worth a line: a DoT host with the lock on. A host answers before the
+ * tunnel, so the rules never see the query. Nothing here suggests unlocking.
+ */
 @Composable
-fun dnsWarning(mode: String, host: String, locked: Boolean, byUs: Boolean): String? = when {
-    locked && host.isNotBlank() && byUs -> stringResource(R.string.dns_warn_locked_ours, host)
-    locked && byUs -> stringResource(R.string.dns_warn_locked_ours_none)
-    locked && host.isNotBlank() -> stringResource(R.string.dns_warn_locked, host)
-    locked -> stringResource(R.string.dns_warn_locked_none)
-    mode == "hostname" && host.isNotBlank() -> stringResource(R.string.dns_warn_set, host)
-    else -> null
-}
+fun dnsWarning(mode: String, host: String, locked: Boolean): String? =
+    if (locked && mode == "hostname" && host.isNotBlank()) {
+        stringResource(R.string.dns_warn_host_locked, host)
+    } else {
+        null
+    }
 
 /** Installed apps that can hold the always-on VPN slot: Guard first, then every VpnService. */
 private fun vpnApps(ctx: Context): List<Pair<String, String>> {
@@ -301,6 +305,7 @@ fun loadState(ctx: Context): GuardState {
         dnsLiveHost = dnsLiveHost,
         dnsLocked = dnsLocked,
         dnsLockOnly = Store.dnsLockOnly(ctx),
+        dnsModeChoice = Store.dnsMode(ctx),
         blockedApps = Store.blockedApps(ctx),
         hideBlocked = Store.bool(ctx, Store.HIDE_BLOCKED, false),
         autoBlocked = Store.autoBlocked(ctx),
@@ -356,6 +361,7 @@ fun GuardScreen(
     onDismissCrash: () -> Unit = {},
     onSetVpnPackage: (String) -> String? = { null },
     onSetDnsHost: (String) -> Unit = {},
+    onSetDnsMode: (String) -> Unit = {},
     onToggleBlocked: (String, Boolean) -> Unit = { _, _ -> },
     onToggleHideBlocked: (Boolean) -> Unit = {},
     onClearAutoBlocked: () -> Unit = {},
@@ -426,6 +432,7 @@ fun GuardScreen(
                 onOpenLog = onOpenLog,
                 onSetVpnPackage = onSetVpnPackage,
                 onSetDnsHost = onSetDnsHost,
+                onSetDnsMode = onSetDnsMode,
                 onToggleBlocked = onToggleBlocked,
                 onToggleHideBlocked = onToggleHideBlocked,
                 onClearAutoBlocked = onClearAutoBlocked,
@@ -466,6 +473,7 @@ private fun Content(
     onOpenLog: () -> Unit,
     onSetVpnPackage: (String) -> String?,
     onSetDnsHost: (String) -> Unit,
+    onSetDnsMode: (String) -> Unit,
     onToggleBlocked: (String, Boolean) -> Unit,
     onToggleHideBlocked: (Boolean) -> Unit,
     onClearAutoBlocked: () -> Unit,
@@ -812,9 +820,14 @@ private fun Content(
             policyLocked = state.dnsLocked,
             policyLockOurs = state.dnsLockOnly,
             appliedLockOnly = state.dnsLockOnly,
+            appliedMode = state.dnsModeChoice,
             editable = editable,
             onSet = {
                 onSetDnsHost(it)
+                onRefresh()
+            },
+            onSetMode = {
+                onSetDnsMode(it)
                 onRefresh()
             },
             onLockOnly = {
@@ -1434,7 +1447,7 @@ private fun PickerRow(
     title: String,
     subtitle: String,
     chosen: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     ListRow(
         title = title,
@@ -1459,8 +1472,10 @@ private fun DnsDialog(
     policyLocked: Boolean,
     policyLockOurs: Boolean,
     appliedLockOnly: Boolean,
+    appliedMode: String,
     editable: Boolean,
     onSet: (String) -> Unit,
+    onSetMode: (String) -> Unit,
     onLockOnly: () -> Unit,
     onOff: () -> Unit,
     onDismiss: () -> Unit,
@@ -1469,10 +1484,11 @@ private fun DnsDialog(
     // One value decides the dot: "lock", the host of a preset, or empty for nothing
     // marked. It starts from what is applied and every tap moves it, so two rows can
     // never carry a dot at once.
-    val applied = if (appliedLockOnly) {
-        "lock"
-    } else {
-        DNS_PRESETS.firstOrNull { it.second == current }?.second ?: ""
+    val applied = when {
+        appliedLockOnly -> "lock"
+        appliedMode == Store.DNS_MODE_OFF -> "off"
+        appliedMode == Store.DNS_MODE_AUTO -> "auto"
+        else -> DNS_PRESETS.firstOrNull { it.second == current }?.second ?: ""
     }
     var choice by remember(applied) { mutableStateOf(applied) }
     val lockOnly = choice == "lock"
@@ -1494,7 +1510,7 @@ private fun DnsDialog(
                         choice = ""
                     },
                     singleLine = true,
-                    enabled = editable && !lockOnly,
+                    enabled = editable && !lockOnly && choice != "off" && choice != "auto",
                     label = { Text(stringResource(R.string.dns_host_label)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1506,6 +1522,18 @@ private fun DnsDialog(
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
+                PickerRow(
+                    title = stringResource(R.string.dns_off_mode),
+                    subtitle = stringResource(R.string.dns_off_mode_sub),
+                    chosen = choice == "off",
+                    onClick = if (editable) ({ choice = "off" }) else null,
+                )
+                PickerRow(
+                    title = stringResource(R.string.dns_auto_mode),
+                    subtitle = stringResource(R.string.dns_auto_mode_sub),
+                    chosen = choice == "auto",
+                    onClick = if (editable) ({ choice = "auto" }) else null,
+                )
                 Text(
                     stringResource(R.string.dns_presets),
                     color = TextDim,
@@ -1546,21 +1574,38 @@ private fun DnsDialog(
                         )
                     },
                 )
-                dnsWarning(mode, liveHost, policyLocked, policyLockOurs)?.let { note ->
+                dnsWarning(mode, liveHost, policyLocked)?.let { note ->
                     Text(
                         note,
                         color = Danger,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 12.dp),
                     )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        SmallButton(
+                            stringResource(R.string.dns_switch_off),
+                            { onSetMode(Store.DNS_MODE_OFF) },
+                            editable,
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { if (lockOnly) onLockOnly() else onSet(input.trim()) },
+                onClick = {
+                    when (choice) {
+                        "lock" -> onLockOnly()
+                        "off" -> onSetMode(Store.DNS_MODE_OFF)
+                        "auto" -> onSetMode(Store.DNS_MODE_AUTO)
+                        else -> onSet(input.trim())
+                    }
+                },
                 enabled = editable && (
-                    lockOnly ||
+                    choice == "lock" || choice == "off" || choice == "auto" ||
                         (input.isNotBlank() && input.trim().lowercase() != current)
                     ),
             ) { Text(stringResource(R.string.apply)) }
