@@ -665,6 +665,18 @@ private fun Content(
             )
         }
         item {
+            // Whether the rules are actually filtering right now, in the same place.
+            Text(
+                stringResource(
+                    if (state.filterRunning) R.string.vpn_filter_running
+                    else R.string.vpn_filter_stopped,
+                ),
+                color = if (state.filterRunning) Good else Danger,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
+        item {
             ActionRow(
                 label = stringResource(R.string.dns_title),
                 sub = dnsChoiceLabel(state),
