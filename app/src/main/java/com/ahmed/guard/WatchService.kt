@@ -49,7 +49,10 @@ class WatchService : Service() {
         private fun trackUsage(ctx: Context, packages: Set<String>): Boolean {
             val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return false
             val end = System.currentTimeMillis()
-            val events = runCatching { usm.queryEvents(end - 120_000L, end) }.getOrNull() ?: return false
+            // Ten minutes back, so a pass that arrives late still sees the real
+            // foreground events. Each event carries its own time, so a wide window
+            // cannot invent time that did not pass.
+            val events = runCatching { usm.queryEvents(end - 600_000L, end) }.getOrNull() ?: return false
             val event = android.app.usage.UsageEvents.Event()
             var last: String? = null
             while (events.hasNextEvent()) {
@@ -58,17 +61,17 @@ class WatchService : Service() {
                     android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> {
                         last = event.packageName
                         if (packages.contains(event.packageName)) {
-                            UsageClock.markForeground(ctx, event.packageName)
+                            UsageClock.markForeground(ctx, event.packageName, event.timeStamp)
                         }
                     }
                     android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED,
                     android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED -> {
                         if (packages.contains(event.packageName)) {
-                            UsageClock.markBackground(ctx, event.packageName)
+                            UsageClock.markBackground(ctx, event.packageName, event.timeStamp)
                         }
                     }
                     android.app.usage.UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                        for (pkg in packages) UsageClock.markBackground(ctx, pkg)
+                        for (pkg in packages) UsageClock.markBackground(ctx, pkg, event.timeStamp)
                         last = null
                     }
                 }

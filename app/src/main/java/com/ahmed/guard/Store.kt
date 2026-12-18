@@ -17,6 +17,8 @@ object Store {
     const val DNS_LOCK = "dns_lock"
     const val DNS_FILTER = "dns_filter"
     const val BLOCK_SIDELOAD = "block_sideload"
+    /** New apps that arrived from a store, and only those. Off unless he turns it on. */
+    const val BLOCK_STORE_INSTALLS = "block_store_installs"
     const val BLOCK_USERS = "block_users"
     const val BLOCK_SAFE_MODE = "block_safe_mode"
     const val BLOCK_FACTORY_RESET = "block_factory_reset"

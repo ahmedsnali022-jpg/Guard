@@ -69,11 +69,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class SwitchRow(val key: String, val titleRes: Int, val descRes: Int?)
+class SwitchRow(
+    val key: String,
+    val titleRes: Int,
+    val descRes: Int?,
+    /** The value the switch has before he has ever touched it. */
+    val defaultOn: Boolean = true,
+)
 
 val NETWORK_KEYS = listOf(Store.VPN_LOCK, Store.DNS_LOCK)
 val INSTALL_KEYS = listOf(
     Store.BLOCK_SIDELOAD,
+    Store.BLOCK_STORE_INSTALLS,
     Store.HIDE_STORES,
     Store.BLOCK_ALL_UNINSTALL,
     Store.BLOCK_APPS_CONTROL,
@@ -83,6 +90,12 @@ val SWITCHES = listOf(
     SwitchRow(Store.VPN_LOCK, R.string.sw_vpn_lock, R.string.sw_vpn_lock_desc),
     SwitchRow(Store.DNS_LOCK, R.string.sw_dns_lock, R.string.sw_dns_lock_desc),
     SwitchRow(Store.BLOCK_SIDELOAD, R.string.sw_block_sideload, R.string.sw_block_sideload_desc),
+    SwitchRow(
+        Store.BLOCK_STORE_INSTALLS,
+        R.string.sw_block_store_installs,
+        R.string.sw_block_store_installs_desc,
+        defaultOn = false,
+    ),
     SwitchRow(Store.HIDE_STORES, R.string.sw_hide_stores, R.string.sw_hide_stores_desc),
     SwitchRow(Store.BLOCK_USERS, R.string.sw_block_users, R.string.sw_block_users_desc),
     SwitchRow(Store.BLOCK_SAFE_MODE, R.string.sw_block_safe_mode, null),
@@ -205,10 +218,13 @@ fun loadState(ctx: Context): GuardState {
         // no apps
     }
 
+    val rulesNow = AppRules.all(ctx)
+    val usageOk = BlockEngine.usageAllowed(ctx)
+
     return GuardState(
         owner = Policy.isDeviceOwner(ctx),
         component = Policy.adminComponent(ctx),
-        values = SWITCHES.associate { it.key to Store.bool(ctx, it.key) },
+        values = SWITCHES.associate { it.key to Store.bool(ctx, it.key, it.defaultOn) },
         enforced = SWITCHES.associate { it.key to Policy.stateOf(ctx, it.key) },
         domains = Store.domains(ctx).sorted(),
         protectedApps = Store.protectedApps(ctx),
@@ -228,14 +244,20 @@ fun loadState(ctx: Context): GuardState {
         hideBlocked = Store.bool(ctx, Store.HIDE_BLOCKED, false),
         autoBlocked = Store.autoBlocked(ctx),
         storeSummary = Policy.storeSummary(ctx),
-        problems = Policy.failures() + Policy.readErrors() +
-            listOfNotNull(BlockEngine.clockNotice),
+        problems = Policy.failures() + Policy.readErrors() + listOfNotNull(
+            BlockEngine.clockNotice,
+            if (!usageOk && rulesNow.values.any { it.mode == com.ahmed.guard.BlockMode.BUDGET }) {
+                "Daily minutes are not being counted: Guard has no Usage access, so no minute limit can fire today."
+            } else {
+                null
+            },
+        ),
         ownerReport = Policy.ownerReport(ctx),
         installWindowUntil = Store.installWindowUntil(ctx),
         installWindowMinutes = InstallWindow.minutesLeft(ctx),
         newAppAction = Store.newAppAction(ctx),
-        appRules = AppRules.all(ctx),
-        usageAllowed = BlockEngine.usageAllowed(ctx),
+        appRules = rulesNow,
+        usageAllowed = usageOk,
         pinnedApps = Store.pinnedApps(ctx),
         userControlApps = Store.userControlApps(ctx),
         userControlRefused = Store.userControlRefused(ctx),
@@ -772,7 +794,8 @@ private fun SwitchCard(
                     }
                 }
                 val (statusText, statusColor) = if (
-                    row.key == Store.AUTO_REMOVE_NEW && enforced == Policy.Enforced.YES
+                    (row.key == Store.AUTO_REMOVE_NEW || row.key == Store.BLOCK_STORE_INSTALLS) &&
+                        enforced == Policy.Enforced.YES
                 ) {
                     stringResource(R.string.auto_remove_watching) to Good
                 } else when (enforced) {

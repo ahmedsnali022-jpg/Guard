@@ -32,20 +32,32 @@ object UsageClock {
             .commit()
     }
 
-    fun markForeground(ctx: Context, pkg: String) {
+    /**
+     * An event's own wall clock time, moved onto the monotonic clock. Reading a
+     * pause late can then never add time that did not pass in the foreground, and a
+     * wall clock that jumped backwards can only undercount.
+     */
+    private fun monoAt(eventWallMs: Long): Long {
+        val lag = (System.currentTimeMillis() - eventWallMs)
+            .coerceIn(0L, 12L * 60L * 60L * 1000L)
+        return SystemClock.elapsedRealtime() - lag
+    }
+
+    fun markForeground(ctx: Context, pkg: String, eventWallMs: Long = System.currentTimeMillis()) {
         rollIfNewDay(ctx, pkg)
         val prefs = p(ctx, "")
         if (prefs.getLong(keyStart(pkg), 0L) == 0L) {
-            prefs.edit().putLong(keyStart(pkg), SystemClock.elapsedRealtime()).commit()
+            prefs.edit().putLong(keyStart(pkg), monoAt(eventWallMs).coerceAtLeast(1L)).commit()
         }
     }
 
-    fun markBackground(ctx: Context, pkg: String) {
+    fun markBackground(ctx: Context, pkg: String, eventWallMs: Long = System.currentTimeMillis()) {
         rollIfNewDay(ctx, pkg)
         val prefs = p(ctx, "")
         val start = prefs.getLong(keyStart(pkg), 0L)
         if (start <= 0L) return
-        val add = (SystemClock.elapsedRealtime() - start).coerceAtLeast(0L)
+        val add = (monoAt(eventWallMs) - start)
+            .coerceIn(0L, 24L * 60L * 60L * 1000L)
         prefs.edit()
             .putLong(keyAcc(pkg), prefs.getLong(keyAcc(pkg), 0L) + add)
             .putLong(keyStart(pkg), 0L)

@@ -7,6 +7,8 @@ import android.content.pm.PackageInstaller
 
 /**
  * What happens to an app that arrives on the phone: off, block, lock or remove.
+ * A second, narrower row covers apps that arrived from a store only, and leaves
+ * updates alone.
  *
  * Two mechanisms, because the obvious one does not work. The system does not
  * deliver PACKAGE_ADDED to a manifest receiver for an app targeting Android 8 or
@@ -22,11 +24,17 @@ object NewApps {
 
     fun action(ctx: Context): String = Store.newAppAction(ctx)
 
-    /** The watcher has work to do: an arriving app is locked or removed. */
-    fun watching(ctx: Context): Boolean {
+    /** The New apps choice actually does something to an arriving app. */
+    fun newAppsActive(ctx: Context): Boolean {
         val current = action(ctx)
         return current == Store.NEW_APP_LOCK || current == Store.NEW_APP_REMOVE
     }
+
+    /** The store-only row: stop a new app that came from a store, let updates through. */
+    fun storeRow(ctx: Context): Boolean = Store.bool(ctx, Store.BLOCK_STORE_INSTALLS, false)
+
+    /** The watcher has work to do: an arriving app is locked, removed, or a store install is caught. */
+    fun watching(ctx: Context): Boolean = newAppsActive(ctx) || storeRow(ctx)
 
     /** Installs themselves are blocked, so nothing new should arrive at all. */
     fun blocking(ctx: Context): Boolean = action(ctx) == Store.NEW_APP_BLOCK
@@ -40,28 +48,87 @@ object NewApps {
     fun handle(ctx: Context, pkg: String) {
         if (pkg == ctx.packageName) return
         if (!Policy.isDeviceOwner(ctx)) return
-        if (!watching(ctx)) return
+        val newApps = newAppsActive(ctx)
+        val storeOnly = storeRow(ctx)
+        if (!newApps && !storeOnly) return
         val snapshot = Store.snapshot(ctx)
         if (snapshot.isEmpty() || pkg in snapshot) return
         if (Store.autoBlocked(ctx).any { it.first == pkg }) return
 
+        // The store row is narrower than the New apps choice: it covers an app that
+        // arrived from a store, and nothing else. When Android will not name the
+        // installer, Guard stops the app anyway rather than letting it run, and the
+        // list says "installer unknown" so that the guess is visible.
+        var note = ""
+        if (!newApps) {
+            when (fromStore(ctx, pkg)) {
+                false -> return
+                true -> note = ", from a store"
+                null -> note = ", installer unknown"
+            }
+        }
+        // The New apps choice names the action. If it is Off or Block, the store row
+        // still has to do something, and locking leaves the app installed.
+        val chosen = if (newApps) action(ctx) else Store.NEW_APP_LOCK
+
         val dpm = Policy.dpm(ctx)
         val admin = Policy.admin(ctx)
         val now = System.currentTimeMillis()
-        if (action(ctx) == Store.NEW_APP_REMOVE) {
+        if (chosen == Store.NEW_APP_REMOVE) {
             when {
-                uninstall(ctx, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "removing")
-                lock(ctx, dpm, admin, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "locked, remove refused")
+                uninstall(ctx, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "removing$note")
+                lock(ctx, dpm, admin, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "locked$note, remove refused")
                 else -> Store.addAutoBlocked(ctx, pkg, now, "could not remove or lock")
             }
         } else {
             when {
-                lock(ctx, dpm, admin, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "locked")
-                uninstall(ctx, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "removing, lock refused")
+                lock(ctx, dpm, admin, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "locked$note")
+                uninstall(ctx, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "removing$note, lock refused")
                 else -> Store.addAutoBlocked(ctx, pkg, now, "could not lock or remove")
             }
         }
     }
+
+    /**
+     * Who installed this package. Every store Guard knows about is named here, and
+     * the market-category query catches a store that is not on the list.
+     * null means Android would not say.
+     */
+    fun fromStore(ctx: Context, pkg: String): Boolean? {
+        val installer = installerOf(ctx, pkg)
+        if (installer.isNullOrBlank()) return null
+        if (installer in STORE_INSTALLERS) return true
+        val markets = runCatching { Store.storePackages(ctx) }.getOrDefault(emptyList<String>())
+        if (installer in markets) return true
+        if (installer in runCatching { Store.knownStores(ctx) }.getOrDefault(emptyList<String>())) return true
+        return false
+    }
+
+    private fun installerOf(ctx: Context, pkg: String): String? = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            ctx.packageManager.getInstallSourceInfo(pkg).installingPackageName
+        } else {
+            @Suppress("DEPRECATION")
+            ctx.packageManager.getInstallerPackageName(pkg)
+        }
+    }.getOrNull()
+
+    /** Store packages by name, because a hidden store does not answer a package query. */
+    private val STORE_INSTALLERS = setOf(
+        "com.android.vending",
+        "com.google.android.finsky",
+        "com.sec.android.app.samsungapps",
+        "com.huawei.appmarket",
+        "com.xiaomi.market",
+        "com.amazon.venezia",
+        "com.oppo.market",
+        "com.heytap.market",
+        "com.vivo.appstore",
+        "com.bbk.appstore",
+        "com.transsion.phoenix",
+        "com.aurora.store",
+        "org.fdroid.fdroid",
+    )
 
     /** The installer's own report on how an uninstall ended, so the log is true. */
     fun onUninstallResult(ctx: Context, pkg: String, status: Int, message: String?) {

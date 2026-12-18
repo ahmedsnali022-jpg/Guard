@@ -21,6 +21,8 @@
     <string name="sw_dns_lock_desc">Pins Private DNS to NextDNS and blocks changes, so filtering survives even when the VPN is off.</string>
     <string name="sw_block_sideload">Block installs from outside the store</string>
     <string name="sw_block_sideload_desc">Play Store updates keep working. APK files and other stores are blocked.</string>
+    <string name="sw_block_store_installs">Block installs from the store</string>
+    <string name="sw_block_store_installs_desc">Stops a new app installed from the Play Store or another store, and lets updates through. Android cannot refuse a new install while allowing updates, so a new app can appear for a second or two before Guard stops it. Turn this off to install something from the store on purpose.</string>
     <string name="sw_block_users">Block new users and profiles</string>
     <string name="sw_block_users_desc">Guests, work profiles, Private Space and app cloning.</string>
     <string name="sw_block_safe_mode">Block safe mode</string>

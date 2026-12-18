@@ -458,7 +458,7 @@ object Policy {
      */
     fun stateOf(ctx: Context, key: String): Enforced {
         if (!isDeviceOwner(ctx)) return Enforced.NEEDS_OWNER
-        val wanted = Store.bool(ctx, key)
+        val wanted = Store.bool(ctx, key, key != Store.BLOCK_STORE_INSTALLS)
         val live = try {
             liveEnforced(ctx, key)
         } catch (e: Exception) {
@@ -517,6 +517,8 @@ object Policy {
             }
             // A watcher: the receiver that does the work ships in the manifest.
             Store.AUTO_REMOVE_NEW -> true
+            // The store row is a watcher too: it is only real while the service is up.
+            Store.BLOCK_STORE_INSTALLS -> WatchService.running
             Store.HIDE_BLOCKED -> {
                 val blocked = Store.blockedApps(ctx)
                 blocked.isEmpty() || blocked.all {
