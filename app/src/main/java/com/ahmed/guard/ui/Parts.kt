@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -253,8 +254,6 @@ fun PillSwitch(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) 
     }
 }
 
-/** One tappable list row: title, optional state line, optional trailing control. */
-@Composable
 /**
  * An app's own icon, drawn at a fixed size so a row keeps its shape. A package with
  * no icon gets a plain tile of the same size rather than a hole.
@@ -271,7 +270,7 @@ fun AppIcon(pkg: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
             val canvas = android.graphics.Canvas(bmp)
             drawable.setBounds(0, 0, w, h)
             drawable.draw(canvas)
-            androidx.compose.ui.graphics.asImageBitmap(bmp)
+            bmp.asImageBitmap()
         }.getOrNull()
     }
     val shape = RoundedCornerShape(size / 5)
@@ -286,6 +285,8 @@ fun AppIcon(pkg: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
     }
 }
 
+/** One tappable list row: title, optional state line, optional trailing control. */
+@Composable
 fun ListRow(
     title: String,
     subtitle: String? = null,
