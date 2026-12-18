@@ -475,7 +475,7 @@ object Policy {
             LogEntry(
                 time = System.currentTimeMillis(),
                 host = "Private DNS locked because rules exist",
-                app = null,
+                app = "",
                 layer = "protection",
                 pattern = null,
             )
