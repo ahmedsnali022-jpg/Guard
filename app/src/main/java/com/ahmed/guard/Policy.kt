@@ -27,6 +27,10 @@ object Policy {
     /** Every policy call that threw during the last apply, with its exception text. */
     fun failures(): List<String> = synchronized(applyFailures) { applyFailures.toList() }
 
+    /** The last Private DNS write that did not land, in one line, or null. */
+    @Volatile
+    var dnsNotice: String? = null
+
     /** Every live read that threw since the screen was last built. */
     fun readErrors(): List<String> = synchronized(readFailures) { readFailures.toList() }
 
@@ -142,7 +146,10 @@ object Policy {
                             val result = dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)
                             if (result != DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
                                 // Leave DNS working rather than pin him to a resolver that does not answer.
+                                dnsNotice = "The phone refused $host: ${privateDnsError(result)}."
                                 fail("Private DNS", IllegalStateException(privateDnsError(result)))
+                            } else {
+                                dnsNotice = null
                             }
                         }
                     }
@@ -152,6 +159,7 @@ object Policy {
                         ) {
                             dpm.setGlobalPrivateDnsModeOpportunistic(admin)
                         }
+                        dnsNotice = null
                     }
                 }
             }

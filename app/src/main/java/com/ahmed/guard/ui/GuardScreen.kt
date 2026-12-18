@@ -145,6 +145,8 @@ data class GuardState(
     val dnsLockOnly: Boolean = false,
     /** What Private DNS is set to: off, auto or host. */
     val dnsModeChoice: String = "host",
+    /** The last refused Private DNS write, in one line. */
+    val dnsNotice: String? = null,
     val blockedApps: Set<String> = emptySet(),
     val hideBlocked: Boolean = false,
     val autoBlocked: List<Triple<String, Long, String>> = emptyList(),
@@ -192,13 +194,20 @@ fun vpnChoiceLabel(state: GuardState): String = when (state.vpnChoice) {
     else -> state.vpnApps.firstOrNull { it.first == state.vpnChoice }?.second ?: state.vpnChoice
 }
 
-/** The label for the Private DNS row, from the same mode and host the dialog shows. */
+/**
+ * The label for the Private DNS row. Read from the phone, not from what the app asked
+ * for: the stored specifier survives a switch to Off, so it can never be trusted on
+ * its own.
+ */
 @Composable
-fun dnsChoiceLabel(state: GuardState): String = when {
-    state.dnsLockOnly -> stringResource(R.string.lock_only)
-    state.dnsModeChoice == Store.DNS_MODE_OFF -> stringResource(R.string.dns_off_mode)
-    state.dnsModeChoice == Store.DNS_MODE_AUTO -> stringResource(R.string.dns_auto_mode)
-    else -> state.dnsLiveHost.ifBlank { state.dnsHost }
+fun dnsChoiceLabel(state: GuardState): String {
+    val live = when (state.dnsMode) {
+        "off" -> stringResource(R.string.dns_off_mode)
+        "opportunistic" -> stringResource(R.string.dns_auto_mode)
+        "hostname" -> state.dnsLiveHost.ifBlank { stringResource(R.string.dns_auto_mode) }
+        else -> stringResource(R.string.dns_unknown)
+    }
+    return if (state.dnsLocked) "${stringResource(R.string.lock_only)}: $live" else live
 }
 
 /**
@@ -332,6 +341,7 @@ fun loadState(ctx: Context): GuardState {
         dnsLocked = dnsLocked,
         dnsLockOnly = Store.dnsLockOnly(ctx),
         dnsModeChoice = Store.dnsMode(ctx),
+        dnsNotice = Policy.dnsNotice,
         blockedApps = Store.blockedApps(ctx),
         hideBlocked = Store.bool(ctx, Store.HIDE_BLOCKED, false),
         autoBlocked = Store.autoBlocked(ctx),
@@ -663,6 +673,16 @@ private fun Content(
                 enabled = editable,
                 onClick = { showDns = true },
             )
+        }
+        state.dnsNotice?.let { note ->
+            item {
+                Text(
+                    note,
+                    color = Danger,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
         }
         item {
             ActionRow(
