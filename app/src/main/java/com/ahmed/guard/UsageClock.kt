@@ -2,7 +2,6 @@ package com.ahmed.guard
 
 import android.content.Context
 import android.os.SystemClock
-import java.util.Calendar
 
 /**
  * Counts foreground time ourselves on the monotonic clock. The system's usage
@@ -87,17 +86,4 @@ object UsageClock {
         return if (start > 0L) acc + (SystemClock.elapsedRealtime() - start) else acc
     }
 
-    /**
-     * Puts back time that passed before the watcher started today, and nothing
-     * more. Once our own count has moved, the system's lagging total is never
-     * consulted again, so it can never hold an app open.
-     */
-    fun seedFromSystem(ctx: Context, pkg: String, systemMs: Long) {
-        if (systemMs <= 0L) return
-        val prefs = p(ctx, "")
-        advanceWindow(prefs, pkg)
-        if (prefs.getLong(keyAcc(pkg), 0L) != 0L) return
-        if (prefs.getLong(keyStart(pkg), 0L) != 0L) return
-        prefs.edit().putLong(keyAcc(pkg), systemMs).commit()
-    }
 }

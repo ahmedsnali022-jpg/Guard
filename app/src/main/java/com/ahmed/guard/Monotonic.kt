@@ -57,10 +57,11 @@ object Monotonic {
             // Normal case: pure elapsed time, so the date cannot move it.
             mono - SystemClock.elapsedRealtime()
         } else {
-            // A reboot. The elapsed clock is gone, so fall back to the last
-            // remaining time we recorded, never to the wall deadline: a date
-            // change plus a reboot cannot extend the timer.
-            minOf(p.getLong("${key}_left", 0L), (wall - System.currentTimeMillis()).coerceAtLeast(0L))
+            // A reboot. The elapsed deadline is gone, so the remaining time we
+            // recorded is frozen and re-anchored to the new elapsed clock. The wall
+            // clock is not consulted at all, so no date change can shorten the lock.
+            // The only cost is that time the phone was off does not count against it.
+            p.getLong("${key}_left", 0L)
         }
         val clamped = if (left > 0) left else 0L
         if (clamped > 0L) {

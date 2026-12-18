@@ -422,7 +422,10 @@ object Policy {
         dpm: DevicePolicyManager,
         admin: ComponentName,
     ) {
-        val wanted = Store.userControlApps(ctx)
+        // Its own package always goes in: the password, every list, every rule and the
+        // lock state live in this app's data, so a system Clear storage here would undo
+        // the whole protection in one tap.
+        val wanted = Store.userControlApps(ctx) + ctx.packageName
         if (Build.VERSION.SDK_INT < 30) {
             Store.setUserControlRefused(ctx, wanted)
             return
@@ -447,7 +450,9 @@ object Policy {
                 }
             }
         }
-        Store.setUserControlApplied(ctx, applied)
+        // The app's own entry is an implementation detail, so it is not reported as
+        // one of his protected apps.
+        Store.setUserControlApplied(ctx, applied - ctx.packageName)
         val refused = wanted - applied
         Store.setUserControlRefused(ctx, refused)
         // Every package refused, with nothing applied at all: this phone does not offer it.

@@ -87,17 +87,12 @@ object BlockEngine {
     }
 
     /**
-     * Hands each budgeted app the time it used before the watcher started today,
-     * once. After that the monotonic clock is the only source.
+     * Nothing is seeded from the system any more. Its totals are per calendar day,
+     * and the minute path is not allowed to depend on the calendar at all: the app's
+     * own monotonic count is the whole of the truth.
      */
     private fun seedBudgets(ctx: Context, rules: Map<String, AppRule>) {
-        val budgeted = rules.filterValues { it.mode == BlockMode.BUDGET }.keys
-        if (budgeted.isEmpty()) return
-        val totals = systemTotalsToday(ctx) ?: return
-        for (pkg in budgeted) {
-            val total = totals[pkg] ?: continue
-            UsageClock.seedFromSystem(ctx, pkg, total)
-        }
+        // Intentionally empty. Kept so the call site and the reason stay visible.
     }
 
     private const val KEY_LAST_WALL = "last_wall_ms"
