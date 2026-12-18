@@ -214,7 +214,7 @@ class MainActivity : ComponentActivity() {
                         onCopyComponent = { copyComponent() },
                         onRequestTransfer = {
                             if (canEdit()) {
-                                Store.setTransferReadyAt(this, System.currentTimeMillis() + 60L * 60L * 1000L)
+                                armTransfer()
                                 reload()
                             }
                         },
@@ -296,6 +296,21 @@ class MainActivity : ComponentActivity() {
                                 Store.setBool(this, Store.DNS_LOCK, true)
                                 Policy.apply(this)
                                 reload()
+                            }
+                        },
+                        onCancelTransfer = {
+                            if (canEdit()) {
+                                Store.setTransferReadyAt(this, 0L)
+                                reload()
+                            }
+                        },
+                        onConfirmPassword = { password ->
+                            when (val r = Pin.check(this, password)) {
+                                is Pin.Result.Ok -> null
+                                is Pin.Result.Wrong -> "Wrong password. ${r.left} tries left."
+                                is Pin.Result.Wait -> "Wait ${r.minutes} minutes."
+                                is Pin.Result.NotSet -> "No password is set."
+                                else -> "That password was not accepted."
                             }
                         },
                         onVpnOff = {
@@ -615,6 +630,13 @@ class MainActivity : ComponentActivity() {
     private fun canEdit(): Boolean =
         Session.unlocked && Policy.isDeviceOwner(this) && !Store.isTimeLocked(this)
 
+    /** Arming a transfer needs the password itself, not just an unlocked session. */
+    private fun armTransfer() {
+        if (!canEdit() || !Pin.isSet(this)) return
+        Store.setTransferReadyAt(this, System.currentTimeMillis() + 60L * 60L * 1000L)
+        reload()
+    }
+
     private fun copyComponent() {
         val clipboard = getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("Device owner admin", Policy.adminComponent(this)))
@@ -623,6 +645,9 @@ class MainActivity : ComponentActivity() {
 
     private fun transferTo(component: String) {
         if (!Policy.isDeviceOwner(this)) return
+        // No password, no handover: a device owner that can be given away by whoever
+        // holds the phone is worse than no protection at all.
+        if (!Pin.isSet(this)) return
         // Handing the phone to another app is a loosening step, so it obeys the lock
         // as well as the armed window.
         if (!canEdit()) return
@@ -639,6 +664,7 @@ class MainActivity : ComponentActivity() {
 
     private fun release() {
         if (!Policy.isDeviceOwner(this)) return
+        if (!Pin.isSet(this)) return
         if (!canEdit()) return
         if (System.currentTimeMillis() < Store.transferReadyAt(this)) return
         try {

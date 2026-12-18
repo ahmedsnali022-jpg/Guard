@@ -272,6 +272,11 @@ fun loadState(ctx: Context): GuardState {
         android.provider.Settings.Global.getString(ctx.contentResolver, "private_dns_specifier")
     }.getOrNull().orEmpty()
     val dnsLocked = Policy.dnsSettingLocked(ctx)
+    // An armed transfer that was never used closes itself, so it cannot sit open.
+    val armedAt = Store.transferReadyAt(ctx)
+    if (armedAt > 0L && System.currentTimeMillis() >= armedAt + Store.TRANSFER_OPEN_MS) {
+        Store.setTransferReadyAt(ctx, 0L)
+    }
 
     return GuardState(
         owner = Policy.isDeviceOwner(ctx),
@@ -376,6 +381,8 @@ fun GuardScreen(
     onPickNewAppAction: () -> Unit = {},
     onDnsLockOnly: () -> Unit = {},
     onVpnLockOnly: () -> Unit = {},
+    onCancelTransfer: () -> Unit = {},
+    onConfirmPassword: (String) -> String? = { null },
     onVpnOff: () -> Unit = {},
 ) {
     if (crash != null) {
@@ -447,6 +454,8 @@ fun GuardScreen(
                 onPickNewAppAction = onPickNewAppAction,
                 onDnsLockOnly = onDnsLockOnly,
                 onVpnLockOnly = onVpnLockOnly,
+                onCancelTransfer = onCancelTransfer,
+                onConfirmPassword = onConfirmPassword,
                 onVpnOff = onVpnOff,
             )
             }
@@ -488,6 +497,8 @@ private fun Content(
     onPickNewAppAction: () -> Unit,
     onDnsLockOnly: () -> Unit,
     onVpnLockOnly: () -> Unit,
+    onCancelTransfer: () -> Unit,
+    onConfirmPassword: (String) -> String?,
     onVpnOff: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -499,6 +510,9 @@ private fun Content(
     var showBlocked by remember { mutableStateOf(false) }
     var showVpn by remember { mutableStateOf(false) }
     var vpnError by remember { mutableStateOf<String?>(null) }
+    // Handing over or dropping device owner asks for the password every time.
+    var pendingAction by remember { mutableStateOf("") }
+    var showPasswordPrompt by remember { mutableStateOf(false) }
     var showDns by remember { mutableStateOf(false) }
 
     LazyColumn(modifier = modifier.fillMaxWidth()) {
@@ -513,6 +527,10 @@ private fun Content(
             )
         }
 
+        if (!state.pinSet) {
+            // Said once, at the top: with no password, nothing in here is protected.
+            item { Banner(stringResource(R.string.no_password_banner)) }
+        }
         item {
             MasterRow(
                 enabled = state.enabled,
@@ -699,28 +717,52 @@ private fun Content(
         item {
             val ready = state.transferReadyAt > 0L && System.currentTimeMillis() >= state.transferReadyAt
             val waiting = state.transferReadyAt > 0L && !ready
+            val armed = state.transferReadyAt
             StatusActionRow(
                 label = stringResource(R.string.status_transfer),
                 info = stringResource(R.string.info_transfer),
                 note = when {
-                    waiting -> stringResource(R.string.transfer_wait, fmt(state.transferReadyAt))
+                    !state.pinSet -> stringResource(R.string.transfer_set_password)
                     state.timeLocked -> stringResource(R.string.transfer_locked_state, fmt(state.lockUntil))
-                    state.pinSet -> stringResource(R.string.transfer_needs_password)
-                    else -> stringResource(R.string.transfer_no_lock)
+                    waiting -> stringResource(R.string.transfer_wait, fmt(armed))
+                    ready -> stringResource(
+                        R.string.transfer_open_left,
+                        fmt(armed + Store.TRANSFER_OPEN_MS),
+                    )
+                    else -> stringResource(R.string.transfer_needs_password)
                 },
                 action = if (ready) stringResource(R.string.transfer_now) else stringResource(R.string.transfer_request),
-                enabled = if (ready) true else editable && state.transferReadyAt == 0L,
-                onClick = { if (ready) showTransfer = true else onRequestTransfer() },
+                // No password, no transfer. The window is the dangerous part, so arming
+                // asks for the password every time, not once per session.
+                enabled = state.pinSet && editable && (ready || !waiting),
+                onClick = {
+                    pendingAction = if (ready) "transfer" else "arm"
+                    showPasswordPrompt = true
+                },
             )
+        }
+        if (state.transferReadyAt > 0L) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    SmallButton(stringResource(R.string.transfer_cancel), onCancelTransfer, editable)
+                }
+            }
         }
         item {
             val ready = state.transferReadyAt > 0L && System.currentTimeMillis() >= state.transferReadyAt
             StatusActionRow(
                 label = stringResource(R.string.status_release),
                 info = stringResource(R.string.info_release),
+                note = if (!state.pinSet) stringResource(R.string.transfer_set_password) else null,
                 action = stringResource(R.string.release),
-                enabled = ready,
-                onClick = onRelease,
+                enabled = state.pinSet && ready && editable,
+                onClick = {
+                    pendingAction = "release"
+                    showPasswordPrompt = true
+                },
             )
         }
 
@@ -839,6 +881,25 @@ private fun Content(
                 showDns = false
             },
             onDismiss = { showDns = false },
+        )
+    }
+
+    if (showPasswordPrompt) {
+        PasswordPromptDialog(
+            onDismiss = { showPasswordPrompt = false },
+            onConfirm = { password ->
+                val problem = onConfirmPassword(password)
+                if (problem == null) {
+                    showPasswordPrompt = false
+                    when (pendingAction) {
+                        "arm" -> onRequestTransfer()
+                        "transfer" -> showTransfer = true
+                        "release" -> onRelease()
+                    }
+                    pendingAction = ""
+                }
+                problem
+            },
         )
     }
 
@@ -1072,6 +1133,42 @@ private fun MechanismRow(
                 color = if (chosen) Accent else TextDim,
                 fontSize = 18.sp,
             )
+        },
+    )
+}
+
+/** Asks for the password before a step that loosens protection. */
+@Composable
+private fun PasswordPromptDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> String?,
+) {
+    var password by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.password_ask_title)) },
+        text = {
+            Column {
+                PasswordField(password, { password = it }, stringResource(R.string.enter_pin))
+                problem?.let {
+                    Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    problem = if (password.isEmpty()) {
+                        "Enter your password."
+                    } else {
+                        onConfirm(password)
+                    }
+                },
+            ) { Text(stringResource(R.string.password_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.pin_cancel)) }
         },
     )
 }

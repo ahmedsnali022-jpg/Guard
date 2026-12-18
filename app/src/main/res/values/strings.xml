@@ -64,6 +64,11 @@
     <string name="lock_mech_none">No lock</string>
     <string name="lock_mech_none_sub">Anyone holding the phone can change everything</string>
     <string name="transfer_locked_state">Locked until %1$s. Transfer opens when the period ends.</string>
+    <string name="transfer_set_password">Set a password first</string>
+    <string name="transfer_open_left">Armed until %1$s, then it closes itself</string>
+    <string name="transfer_cancel">Cancel the armed transfer</string>
+    <string name="no_password_banner">No password is set, so anyone holding the phone can change all of this, and can hand device owner to another app.</string>
+    <string name="password_ask_title">Enter your password</string>
     <string name="transfer_needs_password">Needs your password</string>
     <string name="transfer_no_lock">No lock set: arming works right away</string>
     <string name="lock_hint">While locked, nothing in this app can change. When the period ends it stays open until you lock it again.</string>

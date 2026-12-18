@@ -377,6 +377,9 @@ object Store {
 
     fun isTimeLocked(ctx: Context): Boolean = Monotonic.remaining(ctx, KEY_LOCK) > 0
 
+    /** How long an armed transfer stays usable once the wait is over. */
+    const val TRANSFER_OPEN_MS = 10L * 60_000L
+
     // Transfers away are allowed only after this moment.
 
     fun transferReadyAt(ctx: Context): Long = prefs(ctx).getLong(KEY_TRANSFER_READY, 0L)
