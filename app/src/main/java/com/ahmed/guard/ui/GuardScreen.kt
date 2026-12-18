@@ -866,18 +866,19 @@ private fun Content(
             choice = state.vpnChoice,
             error = vpnError,
             onPick = { pkg ->
-                vpnError = onSetVpnPackage(pkg)
-                onRefresh()
+                val problem = onSetVpnPackage(pkg)
+                vpnError = problem
+                if (problem == null) showVpn = false else onRefresh()
             },
             onLockOnly = {
                 vpnError = null
                 onVpnLockOnly()
-                onRefresh()
+                showVpn = false
             },
             onOff = {
                 vpnError = null
                 onVpnOff()
-                onRefresh()
+                showVpn = false
             },
             onDismiss = { showVpn = false; vpnError = null },
         )
@@ -885,7 +886,14 @@ private fun Content(
 
     if (showDns) {
         DnsDialog(
-            current = state.dnsLiveHost.ifBlank { state.dnsHost },
+            // Off and Automatic mean no host is in use, so the field starts empty.
+            current = if (state.dnsModeChoice == Store.DNS_MODE_OFF ||
+                state.dnsModeChoice == Store.DNS_MODE_AUTO
+            ) {
+                ""
+            } else {
+                state.dnsLiveHost.ifBlank { state.dnsHost }
+            },
             mode = state.dnsMode,
             liveHost = state.dnsLiveHost,
             policyLocked = state.dnsLocked,
@@ -895,15 +903,15 @@ private fun Content(
             editable = editable,
             onSet = {
                 onSetDnsHost(it)
-                onRefresh()
+                showDns = false
             },
             onSetMode = {
                 onSetDnsMode(it)
-                onRefresh()
+                showDns = false
             },
             onLockOnly = {
                 onDnsLockOnly()
-                onRefresh()
+                showDns = false
             },
             onOff = {
                 onToggle(Store.DNS_LOCK, false)
@@ -1647,18 +1655,38 @@ private fun DnsDialog(
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
+                } else if (choice == "off") {
+                    Text(
+                        stringResource(R.string.dns_none_applied),
+                        color = TextDim,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                } else if (choice == "auto") {
+                    Text(
+                        stringResource(R.string.dns_auto_note),
+                        color = TextDim,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
                 PickerRow(
                     title = stringResource(R.string.dns_off_mode),
                     subtitle = stringResource(R.string.dns_off_mode_sub),
                     chosen = choice == "off",
-                    onClick = if (editable) ({ choice = "off" }) else null,
+                    onClick = if (editable) ({
+                        choice = "off"
+                        input = ""
+                    }) else null,
                 )
                 PickerRow(
                     title = stringResource(R.string.dns_auto_mode),
                     subtitle = stringResource(R.string.dns_auto_mode_sub),
                     chosen = choice == "auto",
-                    onClick = if (editable) ({ choice = "auto" }) else null,
+                    onClick = if (editable) ({
+                        choice = "auto"
+                        input = ""
+                    }) else null,
                 )
                 Text(
                     stringResource(R.string.dns_presets),

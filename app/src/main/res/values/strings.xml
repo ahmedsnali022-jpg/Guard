@@ -297,6 +297,8 @@
     <string name="dns_lock_only_field_note">This is the DNS already on your phone. Lock only keeps it and stops changes.</string>
     <string name="dns_warn_host_locked">Private DNS is locked to %1$s, so a host answers before the tunnel and the rules cannot see the query.</string>
     <string name="dns_switch_off">Switch to Off</string>
+    <string name="dns_none_applied">No Private DNS is set.</string>
+    <string name="dns_auto_note">Automatic: the network chooses the resolver.</string>
     <string name="dns_off_mode">Off</string>
     <string name="dns_off_mode_sub">No Private DNS at all. This is the mode the rules need, and it can be locked.</string>
     <string name="dns_auto_mode">Automatic</string>
