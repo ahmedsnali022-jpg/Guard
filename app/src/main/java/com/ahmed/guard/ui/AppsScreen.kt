@@ -1,18 +1,22 @@
 package com.ahmed.guard.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -25,8 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmed.guard.AppRule
@@ -49,7 +56,7 @@ fun AppsScreen(
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -302,20 +309,33 @@ fun ProtectScreen(
     onBack: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize()) {
+    val protectedCount = apps.count { it.first in uninstallBlocked || it.first in pinned }
+    val filtered = if (query.isBlank()) {
+        apps
+    } else {
+        apps.filter { it.second.contains(query, true) || it.first.contains(query, true) }
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 stringResource(R.string.protect_screen_title),
                 color = Color.White,
                 fontSize = 22.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             SmallButton(stringResource(R.string.back), onBack)
         }
+        Text(
+            pluralStringResource(R.plurals.protect_count, protectedCount, protectedCount),
+            color = if (protectedCount > 0) Good else TextDim,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+        )
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -324,34 +344,50 @@ fun ProtectScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         )
         FlatDivider()
-        val filtered = if (query.isBlank()) apps else apps.filter { it.second.contains(query, true) }
         LazyColumn(Modifier.fillMaxWidth()) {
             items(filtered) { (pkg, name) ->
+                val noUninstall = pkg in uninstallBlocked
+                val isPinned = pkg in pinned
+                val anyOn = noUninstall || isPinned
                 Column {
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (anyOn) Accent.copy(alpha = 0.10f) else Color.Transparent)
+                            .heightIn(min = 88.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            name,
-                            color = Color.White,
-                            fontSize = 17.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        )
-                        Column(horizontalAlignment = Alignment.End) {
-                            SmallButton(
-                                stringResource(R.string.chip_no_uninstall),
-                                { onToggleUninstall(pkg, !uninstallBlocked.contains(pkg)) },
-                                editable,
+                        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                name,
+                                color = if (anyOn) Color.White else TextMain,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(6.dp))
-                            SmallButton(
-                                stringResource(R.string.chip_perms_pinned),
-                                { onTogglePin(pkg, !pinned.contains(pkg)) },
-                                editable,
+                            Text(
+                                pkg,
+                                color = TextDim,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            StatePill(
+                                text = stringResource(R.string.chip_no_uninstall),
+                                on = noUninstall,
+                                enabled = editable,
+                                onClick = { onToggleUninstall(pkg, !noUninstall) },
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            StatePill(
+                                text = stringResource(R.string.chip_perms_pinned),
+                                on = isPinned,
+                                enabled = editable,
+                                onClick = { onTogglePin(pkg, !isPinned) },
                             )
                         }
                     }
@@ -359,6 +395,41 @@ fun ProtectScreen(
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+/**
+ * A control that shows its own state: filled with a tick when on, a plain
+ * outline when off, so an off pill never looks like a button waiting to be
+ * pressed and an on one cannot be mistaken for a label.
+ */
+@Composable
+private fun StatePill(text: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val fg = when {
+        !enabled -> TextDim
+        on -> Color(0xFF07131C)
+        else -> TextDim
+    }
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(99.dp))
+            .background(if (on) Accent else Color.Transparent)
+            .border(1.dp, if (on) Accent else Line, RoundedCornerShape(99.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (on) {
+                Text("\u2713", color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text,
+                color = fg,
+                fontSize = 13.sp,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            )
         }
     }
 }

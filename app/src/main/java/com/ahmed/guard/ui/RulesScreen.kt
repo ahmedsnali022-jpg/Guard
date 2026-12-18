@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -70,7 +71,7 @@ fun RulesScreen(
     val perApp = allRules.filter { it.scope != null }.groupBy { it.scope!! }
     val rules = allRules.filter { it.scope == null }
 
-    Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
+    Surface(color = Bg, modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             item {
                 Row(
@@ -279,7 +280,7 @@ fun PerAppRulesScreen(
     var invalid by remember { mutableStateOf(false) }
     var importAsk by remember { mutableStateOf(false) }
 
-    Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
+    Surface(color = Bg, modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             item {
                 Row(
@@ -579,7 +580,7 @@ fun LogScreen(
     onBack: () -> Unit,
     onClear: () -> Unit,
 ) {
-    Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
+    Surface(color = Bg, modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             item {
                 Row(
