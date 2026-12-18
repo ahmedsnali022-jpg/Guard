@@ -43,6 +43,7 @@ object Store {
     private const val KEY_SNAPSHOT = "snapshot"
     private const val KEY_AUTO_BLOCKED = "auto_blocked"
     private const val KEY_UNINSTALL_ALL = "uninstall_all_applied"
+    private const val KEY_LOCK_DURATION = "lock_duration_ms"
     private const val KEY_INSTALL_WINDOW = "install_window_until"
     private const val KEY_LOCK_UNTIL = "lock_until"
     private const val KEY_TRANSFER_READY = "transfer_ready"
@@ -407,6 +408,13 @@ object Store {
 
     /** Wall deadline, for display. */
     fun lockUntil(ctx: Context): Long = Monotonic.wallDeadline(ctx, KEY_LOCK)
+
+    /** The length he chose for the time mechanism, in milliseconds. */
+    fun lockDurationMs(ctx: Context): Long = prefs(ctx).getLong(KEY_LOCK_DURATION, 0L)
+
+    fun setLockDurationMs(ctx: Context, millis: Long) {
+        prefs(ctx).edit().putLong(KEY_LOCK_DURATION, millis).commit()
+    }
 
     fun setLockUntil(ctx: Context, at: Long) {
         val left = at - System.currentTimeMillis()

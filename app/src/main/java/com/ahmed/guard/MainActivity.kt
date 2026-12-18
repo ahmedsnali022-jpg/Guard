@@ -214,6 +214,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 // An armed transfer must not outlive the lock that follows it.
                                 Store.setTransferReadyAt(this, 0L)
+                                Store.setLockDurationMs(this, millis)
                                 Monotonic.set(this, Store.KEY_LOCK, millis)
                                 reload()
                             }
@@ -646,10 +647,17 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    /** Arming a transfer needs the password itself, not just an unlocked session. */
+    /**
+     * The wait follows the lock mechanism, and nothing else: a password releases it at
+     * once, the time lock waits exactly as long as he set it for, and no lock means no
+     * wait. The password itself is only asked for when the password is the mechanism.
+     */
     private fun armTransfer() {
-        if (!canEdit() || !Pin.isSet(this)) return
-        Store.setTransferReadyAt(this, System.currentTimeMillis() + 60L * 60L * 1000L)
+        if (!canEdit()) return
+        val mechanism = Store.lockMechanism(this)
+        if (mechanism == Store.MECH_PASSWORD && !Pin.isSet(this)) return
+        val wait = if (mechanism == Store.MECH_TIME) Store.lockDurationMs(this) else 0L
+        Store.setTransferReadyAt(this, System.currentTimeMillis() + wait)
         reload()
     }
 

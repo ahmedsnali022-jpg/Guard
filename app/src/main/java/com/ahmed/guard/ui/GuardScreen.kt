@@ -123,6 +123,8 @@ data class GuardState(
     val pinSet: Boolean = false,
     /** The lock mechanism he chose: password, time, none, or empty when nothing is chosen. */
     val lockMechanism: String = "",
+    /** The period he picked for the time mechanism, in milliseconds. */
+    val lockDurationMs: Long = 0L,
     val transferTargets: List<Pair<String, String>> = emptyList(),
     val vpnPackage: String = "",
     /** The always-on VPN the phone reports right now, which is the only truth. */
@@ -320,6 +322,7 @@ fun loadState(ctx: Context): GuardState {
         domains = Store.domains(ctx).sorted(),
         protectedApps = Store.protectedApps(ctx),
         lockUntil = Store.lockUntil(ctx),
+        lockDurationMs = Store.lockDurationMs(ctx),
         transferReadyAt = Store.transferReadyAt(ctx),
         vpn = Policy.vpnSummary(ctx),
         dns = Policy.dnsSummary(ctx),
@@ -812,26 +815,40 @@ private fun Content(
             val ready = state.transferReadyAt > 0L && System.currentTimeMillis() >= state.transferReadyAt
             val waiting = state.transferReadyAt > 0L && !ready
             val armed = state.transferReadyAt
+            val byPassword = state.lockMechanism == Store.MECH_PASSWORD
+            val byTime = state.lockMechanism == Store.MECH_TIME
             StatusActionRow(
                 label = stringResource(R.string.status_transfer),
                 info = stringResource(R.string.info_transfer),
                 note = when {
-                    !state.pinSet -> stringResource(R.string.transfer_set_password)
+                    byPassword && !state.pinSet -> stringResource(R.string.transfer_set_password)
                     state.timeLocked -> stringResource(R.string.transfer_locked_state, fmt(state.lockUntil))
                     waiting -> stringResource(R.string.transfer_wait, fmt(armed))
                     ready -> stringResource(
                         R.string.transfer_open_left,
                         fmt(armed + Store.TRANSFER_OPEN_MS),
                     )
-                    else -> stringResource(R.string.transfer_needs_password)
+                    byPassword -> stringResource(R.string.transfer_by_password)
+                    byTime -> stringResource(R.string.transfer_by_time, durationLabel(state.lockDurationMs))
+                    else -> stringResource(R.string.transfer_no_lock)
                 },
-                action = if (ready) stringResource(R.string.transfer_now) else stringResource(R.string.transfer_request),
-                // No password, no transfer. The window is the dangerous part, so arming
-                // asks for the password every time, not once per session.
-                enabled = state.pinSet && editable && (ready || !waiting),
+                action = when {
+                    ready -> stringResource(R.string.transfer_now)
+                    byTime -> stringResource(R.string.transfer_in, durationLabel(state.lockDurationMs))
+                    else -> stringResource(R.string.transfer_now_short)
+                },
+                // Only the password mechanism needs a password. The timer and the
+                // unlocked case are one tap from here.
+                enabled = editable && (ready || !waiting) && (!byPassword || state.pinSet),
                 onClick = {
-                    pendingAction = if (ready) "transfer" else "arm"
-                    showPasswordPrompt = true
+                    if (byPassword) {
+                        pendingAction = if (ready) "transfer" else "arm"
+                        showPasswordPrompt = true
+                    } else if (ready) {
+                        showTransfer = true
+                    } else {
+                        onRequestTransfer()
+                    }
                 },
             )
         }
@@ -1387,6 +1404,19 @@ private fun TransferPickerDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
         },
     )
+}
+
+/** "1 hour", "7 days", "3 months", in words. */
+fun durationLabel(millis: Long): String {
+    val hours = millis / 3_600_000L
+    return when {
+        hours < 1L -> "1 hour"
+        hours < 48L -> "$hours hours"
+        else -> {
+            val days = hours / 24L
+            if (days >= 30L && days % 30L == 0L) "${days / 30L} months" else "$days days"
+        }
+    }
 }
 
 /** Brand names of the DoT resolvers offered as presets. */

@@ -70,6 +70,10 @@
     <string name="no_password_banner">No password is set, so anyone holding the phone can change all of this, and can hand device owner to another app.</string>
     <string name="password_ask_title">Enter your password</string>
     <string name="transfer_needs_password">Needs your password</string>
+    <string name="transfer_now_short">Allow transfer now</string>
+    <string name="transfer_in">Allow transfer in %1$s</string>
+    <string name="transfer_by_password">The password protects this: you will be asked for it, and ownership is released at once.</string>
+    <string name="transfer_by_time">The timer protects this: ownership opens after the period you set.</string>
     <string name="transfer_no_lock">No lock set: arming works right away</string>
     <string name="lock_hint">While locked, nothing in this app can change. When the period ends it stays open until you lock it again.</string>
     <string name="password_set">Set a password</string>
