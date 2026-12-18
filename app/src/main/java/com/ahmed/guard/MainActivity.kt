@@ -104,7 +104,9 @@ class MainActivity : ComponentActivity() {
         // The bar at the top is pale, so the status bar icons have to be dark.
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             .isAppearanceLightStatusBars = true
-        Session.unlocked = !Pin.isSet(this)
+        // The gate follows the chosen mechanism, not whether a password happens to be
+        // stored: No lock never asks, Time asks only when the period is running.
+        Session.unlocked = Store.lockMechanism(this) != Store.MECH_PASSWORD
         setContent {
             GuardTheme {
                 LaunchedEffect(screen) {
@@ -185,6 +187,7 @@ class MainActivity : ComponentActivity() {
                                 Pin.isSet(this) -> when (val r = Pin.change(this, old, fresh)) {
                                     is Pin.Result.Ok -> {
                                         Session.unlocked = true
+                                        Store.setLockMechanism(this, Store.MECH_PASSWORD)
                                         logProtection("password changed")
                                         reload()
                                         null
@@ -197,6 +200,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 else -> if (Pin.set(this, fresh)) {
                                     Session.unlocked = true
+                                    // Setting one turns the password mechanism on.
+                                    Store.setLockMechanism(this, Store.MECH_PASSWORD)
                                     logProtection("password set, protection starts here")
                                     reload()
                                     null
@@ -621,7 +626,9 @@ class MainActivity : ComponentActivity() {
 
     /** Leaving the app locks it again: the PIN is asked on the next open. */
     override fun onStop() {
-        if (!isChangingConfigurations && Pin.isSet(this)) Session.unlocked = false
+        if (!isChangingConfigurations && Store.lockMechanism(this) == Store.MECH_PASSWORD) {
+            Session.unlocked = false
+        }
         super.onStop()
     }
 
