@@ -1355,18 +1355,26 @@ private fun AppPickerDialog(
         text = {
             Column {
                 Text(stringResource(R.string.app_picker_hint), color = TextDim, fontSize = 12.sp)
+                // A picker, not a settings screen: only apps that are not on the list yet,
+                // and a tap adds one. Every setting lives on the list this opens from.
+                val remaining = apps.filter { it.first !in selected }
+                if (remaining.isEmpty()) {
+                    Text(
+                        stringResource(R.string.picker_all_added),
+                        color = TextDim,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
                 LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp).padding(top = 8.dp)) {
-                    items(apps) { (pkg, name) ->
+                    items(remaining) { (pkg, name) ->
                         ListRow(
                             title = name,
                             subtitle = pkg,
                             icon = pkg,
-                            onClick = { onToggle(pkg, !selected.contains(pkg)) },
-                            trailing = {
-                                Checkbox(
-                                    checked = selected.contains(pkg),
-                                    onCheckedChange = { onToggle(pkg, it) },
-                                )
+                            onClick = {
+                                onToggle(pkg, true)
+                                onDismiss()
                             },
                         )
                     }
