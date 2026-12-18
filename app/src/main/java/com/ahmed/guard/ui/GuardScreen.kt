@@ -124,6 +124,8 @@ data class GuardState(
     val vpnPackage: String = "",
     /** The always-on VPN the phone reports right now, which is the only truth. */
     val vpnCurrent: String? = null,
+    /** The setting is frozen as it is, without Guard naming an app. */
+    val vpnLockOnly: Boolean = false,
     val vpnApps: List<Pair<String, String>> = emptyList(),
     val dnsHost: String = "",
     /** What Private DNS is set to on the phone right now, read from the system. */
@@ -273,6 +275,7 @@ fun loadState(ctx: Context): GuardState {
         installedApps = apps,
         vpnPackage = Store.vpnPackage(ctx),
         vpnCurrent = vpnCurrent,
+        vpnLockOnly = Store.vpnLockOnly(ctx),
         vpnApps = vpnApps(ctx),
         dnsHost = Store.dnsHost(ctx),
         dnsMode = dnsMode,
@@ -771,21 +774,19 @@ private fun Content(
             // only while nothing is in the slot yet.
             current = state.vpnCurrent ?: state.vpnPackage,
             systemCurrent = state.vpnCurrent,
+            lockOnly = state.vpnLockOnly,
             error = vpnError,
             onPick = { pkg ->
                 val problem = onSetVpnPackage(pkg)
-                if (problem == null) {
-                    vpnError = null
-                    showVpn = false
-                } else {
-                    // Stay open and say why, so a refusal is never silent.
-                    vpnError = problem
-                }
+                vpnError = problem
+                // The dialog stays open either way, so the marker and the "on your
+                // phone now" line show what the phone reports after the attempt.
+                onRefresh()
             },
             onLockOnly = {
                 vpnError = null
                 onVpnLockOnly()
-                showVpn = false
+                onRefresh()
             },
             onDismiss = { showVpn = false; vpnError = null },
         )
@@ -1299,6 +1300,7 @@ private fun VpnPickerDialog(
     apps: List<Pair<String, String>>,
     current: String,
     systemCurrent: String?,
+    lockOnly: Boolean,
     error: String?,
     onPick: (String) -> Unit,
     onLockOnly: () -> Unit,
@@ -1330,7 +1332,11 @@ private fun VpnPickerDialog(
                 ListRow(
                     title = stringResource(R.string.lock_only),
                     subtitle = stringResource(R.string.vpn_lock_only_sub),
+                    titleColor = if (lockOnly) Accent else Color.White,
                     onClick = onLockOnly,
+                    trailing = if (lockOnly) {
+                        { Text(stringResource(R.string.current), color = TextDim, fontSize = 13.sp) }
+                    } else null,
                 )
                 for ((pkg, name) in apps) {
                     ListRow(
