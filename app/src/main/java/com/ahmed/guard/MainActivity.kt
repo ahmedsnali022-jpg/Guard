@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
                                 Pin.isSet(this) -> when (val r = Pin.change(this, old, fresh)) {
                                     is Pin.Result.Ok -> {
                                         Session.unlocked = true
+                                        logProtection("password changed")
                                         reload()
                                         null
                                     }
@@ -196,6 +197,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 else -> if (Pin.set(this, fresh)) {
                                     Session.unlocked = true
+                                    logProtection("password set, protection starts here")
                                     reload()
                                     null
                                 } else {
@@ -629,6 +631,19 @@ class MainActivity : ComponentActivity() {
 
     private fun canEdit(): Boolean =
         Session.unlocked && Policy.isDeviceOwner(this) && !Store.isTimeLocked(this)
+
+    /** One line in the app's own log, so the moment protection became real is recorded. */
+    private fun logProtection(what: String) {
+        RequestLog.add(
+            LogEntry(
+                time = System.currentTimeMillis(),
+                host = what,
+                app = "",
+                layer = "protection",
+                pattern = null,
+            )
+        )
+    }
 
     /** Arming a transfer needs the password itself, not just an unlocked session. */
     private fun armTransfer() {

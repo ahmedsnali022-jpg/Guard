@@ -528,8 +528,18 @@ private fun Content(
         }
 
         if (!state.pinSet) {
-            // Said once, at the top: with no password, nothing in here is protected.
-            item { Banner(stringResource(R.string.no_password_banner)) }
+            // Said once, at the top, with the fix one tap away.
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Banner(stringResource(R.string.no_password_banner))
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        SmallButton(stringResource(R.string.password_set), { showPin = true }, editable)
+                    }
+                }
+            }
         }
         item {
             MasterRow(
