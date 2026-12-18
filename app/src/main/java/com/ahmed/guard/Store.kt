@@ -14,6 +14,9 @@ object Store {
 
     // Switches
     const val VPN_LOCK = "vpn_lock"
+
+    /** Always-on VPN with lockdown: no network at all while the VPN is down. */
+    const val VPN_LOCKDOWN = "vpn_lockdown"
     const val DNS_LOCK = "dns_lock"
     const val DNS_FILTER = "dns_filter"
     const val BLOCK_SIDELOAD = "block_sideload"

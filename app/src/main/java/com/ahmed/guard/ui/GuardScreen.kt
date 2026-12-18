@@ -104,6 +104,7 @@ val SWITCHES = listOf(
     SwitchRow(Store.BLOCK_CLOCK, R.string.sw_block_clock, R.string.sw_block_clock_desc, defaultOn = false),
     SwitchRow(Store.BLOCK_TETHERING, R.string.sw_block_tethering, null),
     SwitchRow(Store.BLOCK_APPS_CONTROL, R.string.sw_block_apps_control, R.string.sw_block_apps_control_desc),
+    SwitchRow(Store.VPN_LOCKDOWN, R.string.sw_lockdown, R.string.sw_lockdown_desc, defaultOn = false),
 )
 
 data class GuardState(
@@ -311,7 +312,10 @@ fun loadState(ctx: Context): GuardState {
     return GuardState(
         owner = Policy.isDeviceOwner(ctx),
         component = Policy.adminComponent(ctx),
-        values = SWITCHES.associate { it.key to Store.bool(ctx, it.key, it.defaultOn) },
+        values = SWITCHES.associate { it.key to Store.bool(ctx, it.key, it.defaultOn) }
+            // The lockdown row shows what the phone holds, not what was asked for.
+            .toMutableMap()
+            .also { it[Store.VPN_LOCKDOWN] = Policy.lockdownLive(ctx) },
         enforced = SWITCHES.associate { it.key to Policy.stateOf(ctx, it.key) },
         domains = Store.domains(ctx).sorted(),
         protectedApps = Store.protectedApps(ctx),
@@ -542,6 +546,7 @@ private fun Content(
     var showBlocked by remember { mutableStateOf(false) }
     var showVpn by remember { mutableStateOf(false) }
     var vpnError by remember { mutableStateOf<String?>(null) }
+    var lockdownError by remember { mutableStateOf(false) }
     // Handing over or dropping device owner asks for the password every time.
     var pendingAction by remember { mutableStateOf("") }
     var showPasswordPrompt by remember { mutableStateOf(false) }
@@ -665,6 +670,32 @@ private fun Content(
             )
         }
         item {
+            // Lockdown sits under the VPN row, and cannot be turned on with no app chosen.
+            SwitchCard(
+                row = SWITCHES.first { it.key == Store.VPN_LOCKDOWN },
+                state = state,
+                editable = editable,
+                onToggle = { key, value ->
+                    if (value && state.vpnPackage.isBlank()) {
+                        lockdownError = true
+                    } else {
+                        lockdownError = false
+                        onToggle(key, value)
+                    }
+                },
+            )
+        }
+        if (lockdownError) {
+            item {
+                Text(
+                    stringResource(R.string.lockdown_needs_app),
+                    color = Danger,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+        }
+        item {
             // Whether the rules are actually filtering right now, in the same place.
             Text(
                 stringResource(
@@ -725,7 +756,11 @@ private fun Content(
         }
 
         item { SectionLabel(stringResource(R.string.section_device)) }
-        items(SWITCHES.filter { it.key !in NETWORK_KEYS && it.key !in INSTALL_KEYS }) { row ->
+        items(
+            SWITCHES.filter {
+                it.key !in NETWORK_KEYS && it.key !in INSTALL_KEYS && it.key != Store.VPN_LOCKDOWN
+            },
+        ) { row ->
             SwitchCard(row, state, editable, onToggle)
         }
         item {

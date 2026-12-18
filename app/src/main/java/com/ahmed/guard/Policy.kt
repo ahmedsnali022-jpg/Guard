@@ -91,6 +91,8 @@ object Policy {
             } catch (e: Exception) {
                 false
             }
+            // Lockdown is only ever set together with a named app, never on its own.
+            val desired = Store.bool(ctx, Store.VPN_LOCKDOWN, false) && target.isNotBlank()
             when {
                 // Off: give the slot back.
                 !want -> if (current != null) dpm.setAlwaysOnVpnPackage(admin, null, false)
@@ -99,12 +101,12 @@ object Policy {
                 // whole point of this choice.
                 lockOnly -> {
                     if (current != null && lockdown) {
-                        dpm.setAlwaysOnVpnPackage(admin, current, false)
+                        dpm.setAlwaysOnVpnPackage(admin, current, desired)
                     }
                 }
                 // A named app is the target, whether the slot is empty or holds another.
-                current != target || lockdown ->
-                    dpm.setAlwaysOnVpnPackage(admin, target, false)
+                current != target || lockdown != desired ->
+                    dpm.setAlwaysOnVpnPackage(admin, target, desired)
             }
             if (want) dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
             else dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
@@ -459,6 +461,11 @@ object Policy {
         dpm.getUserControlDisabledPackages(admin).toSet()
     }.getOrElse { emptySet() }
 
+    /** What the phone says about lockdown, falling back to the stored choice. */
+    fun lockdownLive(ctx: Context): Boolean = runCatching {
+        dpm(ctx).isAlwaysOnVpnLockdownEnabled(admin(ctx))
+    }.getOrElse { Store.bool(ctx, Store.VPN_LOCKDOWN, false) }
+
     /** Hands any pinned permission back to normal user control, once, and clears the flags. */
     private fun releasePinsOnce(ctx: Context, dpm: DevicePolicyManager, admin: ComponentName) {
         if (Store.bool(ctx, "pins_released", false)) return
@@ -666,6 +673,10 @@ object Policy {
                     dpm.getGlobalPrivateDnsHost(admin) == Store.dnsHost(ctx) &&
                     um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
             }
+            // Lockdown is real only when the phone holds a named app and says it is on.
+            Store.VPN_LOCKDOWN ->
+                dpm.getAlwaysOnVpnPackage(admin) != null &&
+                    dpm.isAlwaysOnVpnLockdownEnabled(admin)
             // Not a device-policy restriction: the real test is whether the filter runs.
             Store.DNS_FILTER -> DnsVpnService.running
             Store.HIDE_STORES -> {
