@@ -118,7 +118,26 @@ object Policy {
                 when (mode) {
                     Store.DNS_MODE_OFF -> {
                         if (dpm.getGlobalPrivateDnsMode(admin) != DevicePolicyManager.PRIVATE_DNS_MODE_OFF) {
-                            dpm.setGlobalPrivateDnsModeOff(admin)
+                            // "Off" has no public method on this SDK level, so the platform
+                            // method is called directly when the build exposes it. If it
+                            // does not, Automatic is the closest reachable mode and the
+                            // failure is reported rather than hidden.
+                            val wentOff = runCatching {
+                                val m = dpm.javaClass.getMethod(
+                                    "setGlobalPrivateDnsModeOff",
+                                    ComponentName::class.java,
+                                )
+                                m.invoke(dpm, admin)
+                                dpm.getGlobalPrivateDnsMode(admin) ==
+                                    DevicePolicyManager.PRIVATE_DNS_MODE_OFF
+                            }.getOrDefault(false)
+                            if (!wentOff) {
+                                dpm.setGlobalPrivateDnsModeOpportunistic(admin)
+                                fail(
+                                    "Private DNS",
+                                    IllegalStateException("Android did not accept Off, so Automatic was set instead"),
+                                )
+                            }
                         }
                     }
                     Store.DNS_MODE_HOST -> if (host.isNotBlank()) {

@@ -486,13 +486,6 @@ class MainActivity : ComponentActivity() {
                             importAction = action
                             importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                         },
-                        onTurnOffDnsLock = {
-                            if (canEdit()) {
-                                Store.setBool(this, Store.DNS_LOCK, false)
-                                Policy.apply(this)
-                                reload()
-                            }
-                        },
                     )
 
                     Screen.RULES_APP -> {
