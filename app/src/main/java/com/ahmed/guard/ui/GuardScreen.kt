@@ -1466,25 +1466,32 @@ private fun DnsDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember(current) { mutableStateOf(current) }
-    // The preset that matches what the phone is using carries the dot, and none does
-    // when the applied host is not one of them.
-    var selected by remember(current) {
-        mutableStateOf<String?>(DNS_PRESETS.firstOrNull { it.second == current }?.second)
+    // One value decides the dot: "lock", the host of a preset, or empty for nothing
+    // marked. It starts from what is applied and every tap moves it, so two rows can
+    // never carry a dot at once.
+    val applied = if (appliedLockOnly) {
+        "lock"
+    } else {
+        DNS_PRESETS.firstOrNull { it.second == current }?.second ?: ""
     }
-    // The choice already applied is shown as chosen, not as a blank slate.
-    var lockOnly by remember(appliedLockOnly) { mutableStateOf(appliedLockOnly) }
+    var choice by remember(applied) { mutableStateOf(applied) }
+    val lockOnly = choice == "lock"
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dns_title)) },
         text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            // Bounded, so a long warning scrolls inside the dialog instead of running
+            // under Apply and Off.
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+            ) {
                 // With Lock only chosen the field is the DNS the phone already has: it
                 // is shown, muted and not editable, so it cannot read as a default choice.
                 OutlinedTextField(
                     value = input,
                     onValueChange = {
                         input = it
-                        selected = null
+                        choice = ""
                     },
                     singleLine = true,
                     enabled = editable && !lockOnly,
@@ -1509,16 +1516,15 @@ private fun DnsDialog(
                     ListRow(
                         title = name,
                         subtitle = host,
-                        titleColor = if (selected == host) Accent else Color.White,
+                        titleColor = if (choice == host) Accent else Color.White,
                         onClick = if (editable) ({
-                            lockOnly = false
+                            choice = host
                             input = host
-                            selected = host
                         }) else null,
                         trailing = {
                             Text(
-                                if (selected == host) "\u25CF" else "\u25CB",
-                                color = if (selected == host) Accent else TextDim,
+                                if (choice == host) "\u25CF" else "\u25CB",
+                                color = if (choice == host) Accent else TextDim,
                                 fontSize = 18.sp,
                             )
                         },
@@ -1528,7 +1534,10 @@ private fun DnsDialog(
                     title = stringResource(R.string.lock_only),
                     subtitle = stringResource(R.string.dns_lock_only_sub),
                     titleColor = if (lockOnly) Accent else Color.White,
-                    onClick = if (editable) ({ lockOnly = true; selected = null; input = current }) else null,
+                    onClick = if (editable) ({
+                        choice = "lock"
+                        input = current
+                    }) else null,
                     trailing = {
                         Text(
                             if (lockOnly) "\u25CF" else "\u25CB",
