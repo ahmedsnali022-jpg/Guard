@@ -418,6 +418,8 @@ class MainActivity : ComponentActivity() {
                         uninstallBlocked = state.protectedApps,
                         noClear = state.userControlApps,
                         refused = state.userControlRefused,
+                        noClearNeedsGlobal = state.userControlNeedsGlobal,
+                        noClearUnsupported = state.userControlUnsupported,
                         editable = canEdit(),
                         onToggleUninstall = { pkg, on ->
                             if (canEdit()) {

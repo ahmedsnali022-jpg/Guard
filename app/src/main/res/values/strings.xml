@@ -274,6 +274,8 @@
     <string name="protect_screen_title">Protect apps</string>
     <string name="chip_no_uninstall">No uninstall</string>
     <string name="chip_no_clear">No clear or force-stop</string>
+    <string name="protect_refused_global">Refused: this phone only honours this tick while Block clearing or force-stopping apps is on, so it was turned on.</string>
+    <string name="protect_unsupported">This phone refused per-app protection for every app, so the No clear or force-stop tick is hidden rather than doing nothing.</string>
     <string name="protect_refused">Phone refused this</string>
     <string name="new_app_action_title">What happens to a new app</string>
     <string name="new_app_off">Off: a new app just arrives</string>

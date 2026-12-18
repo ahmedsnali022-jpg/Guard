@@ -406,9 +406,45 @@ object Policy {
             Store.setUserControlRefused(ctx, wanted)
             return
         }
-        val ok = runCatching { dpm.setUserControlDisabledPackages(admin, wanted.toList()) }.isSuccess
-        Store.setUserControlRefused(ctx, if (ok) emptySet() else wanted)
+        // The set call returns nothing, so the phone is asked what it now holds. A
+        // package that is not in the answer is refused, not protected.
+        var applied = attemptUserControl(dpm, admin, wanted)
+        if (wanted.isNotEmpty() && !wanted.all { it in applied } && !Store.bool(ctx, Store.BLOCK_APPS_CONTROL)) {
+            // Some builds only honour the list while the global restriction is on.
+            val added = runCatching {
+                dpm.addUserRestriction(admin, UserManager.DISALLOW_APPS_CONTROL)
+            }.isSuccess
+            if (added) {
+                val again = attemptUserControl(dpm, admin, wanted)
+                if (wanted.all { it in again }) {
+                    // It works with the global switch, so keep it on and say why.
+                    Store.setBool(ctx, Store.BLOCK_APPS_CONTROL, true)
+                    Store.setUserControlNeedsGlobal(ctx, true)
+                    applied = again
+                } else {
+                    runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_APPS_CONTROL) }
+                }
+            }
+        }
+        Store.setUserControlApplied(ctx, applied)
+        val refused = wanted - applied
+        Store.setUserControlRefused(ctx, refused)
+        // Every package refused, with nothing applied at all: this phone does not offer it.
+        Store.setUserControlUnsupported(
+            ctx,
+            wanted.isNotEmpty() && applied.isEmpty() && refused.isNotEmpty(),
+        )
     }
+
+    /** Sets the list and returns what the phone reports holding afterwards. */
+    private fun attemptUserControl(
+        dpm: DevicePolicyManager,
+        admin: ComponentName,
+        wanted: Set<String>,
+    ): Set<String> = runCatching {
+        dpm.setUserControlDisabledPackages(admin, wanted.toList())
+        dpm.getUserControlDisabledPackages(admin).toSet()
+    }.getOrElse { emptySet() }
 
     /** Hands any pinned permission back to normal user control, once, and clears the flags. */
     private fun releasePinsOnce(ctx: Context, dpm: DevicePolicyManager, admin: ComponentName) {

@@ -304,6 +304,8 @@ fun ProtectScreen(
     uninstallBlocked: Set<String>,
     noClear: Set<String>,
     refused: Set<String>,
+    noClearNeedsGlobal: Boolean,
+    noClearUnsupported: Boolean,
     editable: Boolean,
     onToggleUninstall: (String, Boolean) -> Unit,
     onToggleNoClear: (String, Boolean) -> Unit,
@@ -334,6 +336,14 @@ fun ProtectScreen(
                 modifier = Modifier.weight(1f),
             )
             SmallButton(stringResource(R.string.back), onBack)
+        }
+        if (noClearUnsupported) {
+            Text(
+                stringResource(R.string.protect_unsupported),
+                color = Danger,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            )
         }
         Text(
             pluralStringResource(R.plurals.protect_count, protectedCount, protectedCount),
@@ -388,16 +398,21 @@ fun ProtectScreen(
                                 enabled = editable,
                                 onClick = { onToggleUninstall(pkg, !noUninstall) },
                             )
-                            Spacer(Modifier.height(8.dp))
-                            StatePill(
-                                text = stringResource(R.string.chip_no_clear),
-                                on = clearBlocked,
-                                enabled = editable,
-                                onClick = { onToggleNoClear(pkg, !(clearBlocked || clearRefused)) },
-                            )
+                            if (!noClearUnsupported) {
+                                Spacer(Modifier.height(8.dp))
+                                StatePill(
+                                    text = stringResource(R.string.chip_no_clear),
+                                    on = clearBlocked,
+                                    enabled = editable,
+                                    onClick = { onToggleNoClear(pkg, !(clearBlocked || clearRefused)) },
+                                )
+                            }
                             if (clearRefused) {
                                 Text(
-                                    stringResource(R.string.protect_refused),
+                                    stringResource(
+                                        if (noClearNeedsGlobal) R.string.protect_refused_global
+                                        else R.string.protect_refused,
+                                    ),
                                     color = Danger,
                                     fontSize = 11.sp,
                                     modifier = Modifier.padding(top = 4.dp),

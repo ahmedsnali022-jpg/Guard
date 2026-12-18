@@ -279,6 +279,32 @@ object Store {
         prefs(ctx).edit().putStringSet(KEY_USER_CONTROL, HashSet(values)).commit()
     }
 
+    private const val KEY_USER_CONTROL_APPLIED = "user_control_applied"
+    private const val KEY_UC_NEEDS_GLOBAL = "user_control_needs_global"
+    private const val KEY_UC_UNSUPPORTED = "user_control_unsupported"
+
+    /** What the phone reported back as holding the no-clear policy. */
+    fun userControlApplied(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_USER_CONTROL_APPLIED, null)?.toSet() ?: emptySet()
+
+    fun setUserControlApplied(ctx: Context, values: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_USER_CONTROL_APPLIED, HashSet(values)).commit()
+    }
+
+    /** This phone only honours the per-app list while the global restriction is on. */
+    fun userControlNeedsGlobal(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_UC_NEEDS_GLOBAL, false)
+
+    fun setUserControlNeedsGlobal(ctx: Context, value: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_UC_NEEDS_GLOBAL, value).commit()
+    }
+
+    /** This phone refused every package, so the tick is not offered at all. */
+    fun userControlUnsupported(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_UC_UNSUPPORTED, false)
+
+    fun setUserControlUnsupported(ctx: Context, value: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_UC_UNSUPPORTED, value).commit()
+    }
+
     /** What the phone refused the last time the list was applied. */
     fun userControlRefused(ctx: Context): Set<String> =
         prefs(ctx).getStringSet(KEY_USER_CONTROL_REFUSED, null)?.toSet() ?: emptySet()
