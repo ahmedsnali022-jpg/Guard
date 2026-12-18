@@ -17,13 +17,9 @@ object BlockEngine {
         BlockMode.OFF -> false
         BlockMode.ALWAYS -> true
         BlockMode.SCHEDULE -> inWindow(rule, now)
-        BlockMode.BUDGET -> {
-            val allowed = rule.minutes * 60_000L
-            // Our own monotonic count first; the system total only as a floor.
-            val own = UsageClock.ownMs(ctx, pkg)
-            val system = systemUsedTodayMs(ctx, pkg)
-            own >= allowed || (system != null && system >= allowed)
-        }
+        // Our own clock decides. The system total only ever seeds it, so a
+        // lagging total cannot keep an app open past its allowance.
+        BlockMode.BUDGET -> UsageClock.ownMs(ctx, pkg) >= rule.minutes * 60_000L
     }
 
     private fun inWindow(rule: AppRule, now: Long): Boolean {
@@ -47,8 +43,11 @@ object BlockEngine {
 
     private fun previousDay(day: Int): Int = if (day == Calendar.SUNDAY) Calendar.SATURDAY else day - 1
 
-    /** Foreground time today from the system, or null when usage access is missing. */
-    fun systemUsedTodayMs(ctx: Context, pkg: String): Long? {
+    /**
+     * Foreground time today for every app, or null when usage access is missing.
+     * One query per pass, because one answer seeds several packages.
+     */
+    fun systemTotalsToday(ctx: Context): Map<String, Long>? {
         if (!usageAllowed(ctx)) return null
         val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return null
         val start = Calendar.getInstance().apply {
@@ -60,7 +59,7 @@ object BlockEngine {
         val stats = runCatching {
             usm.queryAndAggregateUsageStats(start, System.currentTimeMillis())
         }.getOrNull() ?: return null
-        return stats[pkg]?.totalTimeInForeground ?: 0L
+        return stats.mapValues { it.value.totalTimeInForeground }
     }
 
     fun usageAllowed(ctx: Context): Boolean {
@@ -79,11 +78,26 @@ object BlockEngine {
     fun effective(ctx: Context): Set<String> {
         val out = HashSet(Store.blockedApps(ctx))
         val rules = AppRules.all(ctx)
+        seedBudgets(ctx, rules)
         val now = System.currentTimeMillis()
         for ((pkg, rule) in rules) {
             if (rule.mode != BlockMode.OFF && blockedNow(ctx, pkg, rule, now)) out.add(pkg)
         }
         return out
+    }
+
+    /**
+     * Hands each budgeted app the time it used before the watcher started today,
+     * once. After that the monotonic clock is the only source.
+     */
+    private fun seedBudgets(ctx: Context, rules: Map<String, AppRule>) {
+        val budgeted = rules.filterValues { it.mode == BlockMode.BUDGET }.keys
+        if (budgeted.isEmpty()) return
+        val totals = systemTotalsToday(ctx) ?: return
+        for (pkg in budgeted) {
+            val total = totals[pkg] ?: continue
+            UsageClock.seedFromSystem(ctx, pkg, total)
+        }
     }
 
     private const val KEY_LAST_WALL = "last_wall_ms"

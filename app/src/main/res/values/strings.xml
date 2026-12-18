@@ -172,7 +172,7 @@
     <string name="uninstall_row_hint">Pick All apps to stop every uninstall, or tick single apps. Ticking apps is the finer choice: those apps cannot be removed, everything else can.</string>
     <string name="auto_remove_watching">Watching for new installs</string>
     <string name="search_apps">Search apps</string>
-    <string name="usage_needed">Daily minutes need Usage access for Guard. Without it, only the hours and the always block work.</string>
+    <string name="usage_needed">Daily minutes need Usage access for Guard, because that is how Android reports which app is in front. Without it Guard cannot count minutes at all. The hours and the always block still work.</string>
     <string name="grant">Grant</string>
     <string name="mode_off">Off</string>
     <string name="mode_always">Blocked completely</string>

@@ -5,10 +5,10 @@ import android.os.SystemClock
 import java.util.Calendar
 
 /**
- * Counts foreground time ourselves on the monotonic clock, because the system's
- * usage totals lag by seconds and at a one minute budget that is the whole
- * allowance. The system number is kept as a floor, so Guard never undercounts
- * time it missed while it was not running.
+ * Counts foreground time ourselves on the monotonic clock. The system's usage
+ * totals update in coarse steps and lag by minutes, which is fatal at a one
+ * minute budget, so they never decide anything: they only seed the count once,
+ * to recover time that passed while the watcher was not running.
  */
 object UsageClock {
     private fun dayKey(): String {
@@ -61,10 +61,17 @@ object UsageClock {
         return if (start > 0L) acc + (SystemClock.elapsedRealtime() - start) else acc
     }
 
-    /** Our count or the system's, whichever is larger. */
-    fun usedMs(ctx: Context, pkg: String): Long {
-        val own = ownMs(ctx, pkg)
-        val system = BlockEngine.systemUsedTodayMs(ctx, pkg) ?: 0L
-        return maxOf(own, system)
+    /**
+     * Puts back time that passed before the watcher started today, and nothing
+     * more. Once our own count has moved, the system's lagging total is never
+     * consulted again, so it can never hold an app open.
+     */
+    fun seedFromSystem(ctx: Context, pkg: String, systemMs: Long) {
+        if (systemMs <= 0L) return
+        rollIfNewDay(ctx, pkg)
+        val prefs = p(ctx, "")
+        if (prefs.getLong(keyAcc(pkg), 0L) != 0L) return
+        if (prefs.getLong(keyStart(pkg), 0L) != 0L) return
+        prefs.edit().putLong(keyAcc(pkg), systemMs).commit()
     }
 }
