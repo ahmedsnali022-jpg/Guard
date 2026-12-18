@@ -114,17 +114,6 @@ object Policy {
         // The lock and the mode are separate on purpose: Off plus locked is the state
         // where the rules work and nothing can change the setting behind them.
         runCatching {
-            // A DoT host cannot work while this app holds the VPN slot: the host answers
-            // before the tunnel, and the phone reports no internet. So the pair is never
-            // left in place, whichever path got here.
-            if (Store.bool(ctx, Store.VPN_LOCK) &&
-                Store.vpnPackage(ctx) == ctx.packageName &&
-                Store.dnsMode(ctx) == Store.DNS_MODE_HOST
-            ) {
-                Store.setDnsMode(ctx, Store.DNS_MODE_AUTO)
-                Store.setDnsLockOnly(ctx, false)
-                dnsNotice = "Private DNS was set to Automatic, because a DoT host cannot work while this app holds the VPN slot."
-            }
             val want = Store.bool(ctx, Store.DNS_LOCK)
             val lockOnly = Store.dnsLockOnly(ctx)
             val mode = Store.dnsMode(ctx)
