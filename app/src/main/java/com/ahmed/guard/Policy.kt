@@ -543,12 +543,13 @@ object Policy {
         runCatching {
             dpm.setGlobalSetting(
                 admin,
-                android.provider.Settings.Global.PRIVATE_DNS_MODE,
+                // The key itself is not public, so it is written by name.
+                "private_dns_mode",
                 "off",
             )
             dpm.setGlobalSetting(
                 admin,
-                android.provider.Settings.Global.PRIVATE_DNS_SPECIFIER,
+                "private_dns_specifier",
                 "",
             )
         }
@@ -559,7 +560,7 @@ object Policy {
         runCatching {
             dpm.setGlobalSetting(
                 admin,
-                android.provider.Settings.Global.PRIVATE_DNS_SPECIFIER,
+                "private_dns_specifier",
                 "",
             )
         }
