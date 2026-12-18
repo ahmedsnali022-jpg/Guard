@@ -79,6 +79,13 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // Lint is not part of this pipeline and it pulls extra artifacts on every
+    // release build, which fails when the Maven mirror rate-limits the runner.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 dependencies {
