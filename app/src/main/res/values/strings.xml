@@ -122,8 +122,11 @@
     <string name="attribution">Attribution</string>
     <string name="attribution_unavailable">This phone does not name the app behind a lookup (the manufacturer enabled enforceDnsUid), so per-app rules cannot fire. Global rules still work.</string>
     <string name="turn_off_dns_lock">Use Device owner\'s rules instead</string>
-    <string name="vpn_on_phone_now">On your phone now: %1$s</string>
-    <string name="vpn_none_set">none</string>
+    <string name="vpn_choice_line">Always-on VPN: %1$s</string>
+    <string name="vpn_choice_none">none, nothing holds the slot</string>
+    <string name="vpn_choice_lock">locked as it is</string>
+    <string name="vpn_off_title">Off</string>
+    <string name="vpn_off_sub">Nothing holds the always-on VPN slot</string>
     <string name="dns_bypass_warning">Your rules can be bypassed by changing Private DNS. Lock it.</string>
     <string name="dns_lock_it">Lock it</string>
     <string name="dns_rules_cannot_see">Private DNS is locked to %1$s, so the rules cannot see a query.</string>

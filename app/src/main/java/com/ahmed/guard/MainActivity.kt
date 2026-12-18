@@ -285,6 +285,14 @@ class MainActivity : ComponentActivity() {
                                 reload()
                             }
                         },
+                        onVpnOff = {
+                            if (canEdit()) {
+                                Store.setVpnLockOnly(this, false)
+                                Store.setBool(this, Store.VPN_LOCK, false)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
                         onVpnLockOnly = {
                             if (canEdit()) {
                                 Store.setVpnLockOnly(this, true)

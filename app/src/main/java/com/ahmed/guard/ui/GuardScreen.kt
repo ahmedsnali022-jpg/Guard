@@ -126,8 +126,14 @@ data class GuardState(
     val vpnPackage: String = "",
     /** The always-on VPN the phone reports right now, which is the only truth. */
     val vpnCurrent: String? = null,
-    /** The setting is frozen as it is, without Guard naming an app. */
+    /** The setting is frozen as it is, without this app naming an app. */
     val vpnLockOnly: Boolean = false,
+    /**
+     * The one fact the picker marks: empty means nothing holds the slot, "lock" means
+     * the slot is frozen as it is, anything else is the package holding it. One value,
+     * so the marker and the line above it can never disagree.
+     */
+    val vpnChoice: String = "",
     val vpnApps: List<Pair<String, String>> = emptyList(),
     val dnsHost: String = "",
     /** What Private DNS is set to on the phone right now, read from the system. */
@@ -283,6 +289,12 @@ fun loadState(ctx: Context): GuardState {
         vpnPackage = Store.vpnPackage(ctx),
         vpnCurrent = vpnCurrent,
         vpnLockOnly = Store.vpnLockOnly(ctx),
+        vpnChoice = when {
+            Store.vpnLockOnly(ctx) -> "lock"
+            vpnCurrent != null -> vpnCurrent
+            Store.bool(ctx, Store.VPN_LOCK) -> Store.vpnPackage(ctx)
+            else -> ""
+        },
         vpnApps = vpnApps(ctx),
         dnsHost = Store.dnsHost(ctx),
         dnsMode = dnsMode,
@@ -358,6 +370,7 @@ fun GuardScreen(
     onPickNewAppAction: () -> Unit = {},
     onDnsLockOnly: () -> Unit = {},
     onVpnLockOnly: () -> Unit = {},
+    onVpnOff: () -> Unit = {},
 ) {
     if (crash != null) {
         AlertDialog(
@@ -427,6 +440,7 @@ fun GuardScreen(
                 onPickNewAppAction = onPickNewAppAction,
                 onDnsLockOnly = onDnsLockOnly,
                 onVpnLockOnly = onVpnLockOnly,
+                onVpnOff = onVpnOff,
             )
             }
         }
@@ -466,6 +480,7 @@ private fun Content(
     onPickNewAppAction: () -> Unit,
     onDnsLockOnly: () -> Unit,
     onVpnLockOnly: () -> Unit,
+    onVpnOff: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val editable = !state.timeLocked && state.owner
@@ -769,22 +784,20 @@ private fun Content(
     if (showVpn) {
         VpnPickerDialog(
             apps = state.vpnApps,
-            // The marker follows what the phone reports, and falls back to the choice
-            // only while nothing is in the slot yet.
-            current = state.vpnCurrent ?: state.vpnPackage,
-            systemCurrent = state.vpnCurrent,
-            lockOnly = state.vpnLockOnly,
+            choice = state.vpnChoice,
             error = vpnError,
             onPick = { pkg ->
-                val problem = onSetVpnPackage(pkg)
-                vpnError = problem
-                // The dialog stays open either way, so the marker and the "on your
-                // phone now" line show what the phone reports after the attempt.
+                vpnError = onSetVpnPackage(pkg)
                 onRefresh()
             },
             onLockOnly = {
                 vpnError = null
                 onVpnLockOnly()
+                onRefresh()
+            },
+            onOff = {
+                vpnError = null
+                onVpnOff()
                 onRefresh()
             },
             onDismiss = { showVpn = false; vpnError = null },
@@ -1353,12 +1366,11 @@ private fun StatusBlock(state: GuardState) {
 @Composable
 private fun VpnPickerDialog(
     apps: List<Pair<String, String>>,
-    current: String,
-    systemCurrent: String?,
-    lockOnly: Boolean,
+    choice: String,
     error: String?,
     onPick: (String) -> Unit,
     onLockOnly: () -> Unit,
+    onOff: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -1366,11 +1378,15 @@ private fun VpnPickerDialog(
         title = { Text(stringResource(R.string.vpn_app_title)) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                // The line and the marker are built from the same value, so they agree.
                 Text(
                     stringResource(
-                        R.string.vpn_on_phone_now,
-                        systemCurrent?.let { p -> apps.firstOrNull { it.first == p }?.second ?: p }
-                            ?: stringResource(R.string.vpn_none_set),
+                        R.string.vpn_choice_line,
+                        when (choice) {
+                            "" -> stringResource(R.string.vpn_choice_none)
+                            "lock" -> stringResource(R.string.vpn_choice_lock)
+                            else -> apps.firstOrNull { it.first == choice }?.second ?: choice
+                        },
                     ),
                     color = TextDim,
                     fontSize = 12.sp,
@@ -1384,30 +1400,53 @@ private fun VpnPickerDialog(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                ListRow(
+                PickerRow(
+                    title = stringResource(R.string.vpn_off_title),
+                    subtitle = stringResource(R.string.vpn_off_sub),
+                    chosen = choice == "",
+                    onClick = onOff,
+                )
+                PickerRow(
                     title = stringResource(R.string.lock_only),
                     subtitle = stringResource(R.string.vpn_lock_only_sub),
-                    titleColor = if (lockOnly) Accent else Color.White,
+                    chosen = choice == "lock",
                     onClick = onLockOnly,
-                    trailing = if (lockOnly) {
-                        { Text(stringResource(R.string.current), color = TextDim, fontSize = 13.sp) }
-                    } else null,
                 )
                 for ((pkg, name) in apps) {
-                    ListRow(
+                    PickerRow(
                         title = name,
                         subtitle = pkg,
-                        titleColor = if (pkg == current) Accent else Color.White,
+                        chosen = choice == pkg,
                         onClick = { onPick(pkg) },
-                        trailing = if (pkg == current) {
-                            { Text(stringResource(R.string.current), color = TextDim, fontSize = 13.sp) }
-                        } else null,
                     )
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
+    )
+}
+
+/** One row of the VPN picker: marked, or plainly not, from the single choice value. */
+@Composable
+private fun PickerRow(
+    title: String,
+    subtitle: String,
+    chosen: Boolean,
+    onClick: () -> Unit,
+) {
+    ListRow(
+        title = title,
+        subtitle = subtitle,
+        titleColor = if (chosen) Accent else Color.White,
+        onClick = onClick,
+        trailing = {
+            Text(
+                if (chosen) "\u25CF" else "\u25CB",
+                color = if (chosen) Accent else TextDim,
+                fontSize = 18.sp,
+            )
         },
     )
 }
