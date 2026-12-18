@@ -96,8 +96,12 @@ fun RulesScreen(
                 FlatDivider()
             }
 
-            dnsWarning(dnsMode, dnsLiveHost, dnsLocked)?.let { note ->
-                item { Banner(note) }
+            if (dnsLocked || (dnsMode == "hostname" && dnsLiveHost.isNotBlank())) {
+                item {
+                    dnsWarning(dnsMode, dnsLiveHost, dnsLocked)?.let { note ->
+                        Banner(note)
+                    }
+                }
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                         Row(
