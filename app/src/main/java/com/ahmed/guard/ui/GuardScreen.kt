@@ -181,6 +181,26 @@ private fun label(ctx: Context, pkg: String): String = try {
  * they are two different things: set by hand to a host, or frozen by a policy.
  */
 /**
+ * The label for the always-on VPN row. Built from the same single value the picker
+ * marks, so the row and the dialog cannot disagree.
+ */
+@Composable
+fun vpnChoiceLabel(state: GuardState): String = when (state.vpnChoice) {
+    "" -> stringResource(R.string.vpn_off_title)
+    "lock" -> stringResource(R.string.lock_only)
+    else -> state.vpnApps.firstOrNull { it.first == state.vpnChoice }?.second ?: state.vpnChoice
+}
+
+/** The label for the Private DNS row, from the same mode and host the dialog shows. */
+@Composable
+fun dnsChoiceLabel(state: GuardState): String = when {
+    state.dnsLockOnly -> stringResource(R.string.lock_only)
+    state.dnsModeChoice == Store.DNS_MODE_OFF -> stringResource(R.string.dns_off_mode)
+    state.dnsModeChoice == Store.DNS_MODE_AUTO -> stringResource(R.string.dns_auto_mode)
+    else -> state.dnsLiveHost.ifBlank { state.dnsHost }
+}
+
+/**
  * The only case worth a line: a DoT host with the lock on. A host answers before the
  * tunnel, so the rules never see the query. Nothing here suggests unlocking.
  */
@@ -629,7 +649,7 @@ private fun Content(
         item {
             ActionRow(
                 label = stringResource(R.string.vpn_app_title),
-                sub = state.vpnApps.firstOrNull { it.first == state.vpnPackage }?.second ?: state.vpnPackage,
+                sub = vpnChoiceLabel(state),
                 info = stringResource(R.string.vpn_app_hint),
                 action = stringResource(R.string.change),
                 enabled = editable,
@@ -639,8 +659,7 @@ private fun Content(
         item {
             ActionRow(
                 label = stringResource(R.string.dns_title),
-                sub = state.problems.firstOrNull { it.startsWith("Private DNS") }
-                    ?: if (state.dns == "pinned") state.dnsHost else state.dns,
+                sub = dnsChoiceLabel(state),
                 info = stringResource(R.string.dns_hint),
                 action = stringResource(R.string.change),
                 enabled = editable,
