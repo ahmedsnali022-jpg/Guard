@@ -84,6 +84,16 @@ object Policy {
         runCatching {
             val want = Store.bool(ctx, Store.VPN_LOCK)
             val lockOnly = Store.vpnLockOnly(ctx)
+            // Guard takes the VPN slot itself when its DNS filter is on. Android keeps an
+            // always-on VPN app alive in a way it never keeps an ordinary service alive,
+            // and the filter is the only thing between the phone and an unfiltered DNS.
+            // It happens only while the VPN lock switch is on, and it is visible on the
+            // VPN row and reversible by picking another app there.
+            if (want && !lockOnly && Store.bool(ctx, Store.DNS_FILTER, true) &&
+                Store.vpnPackage(ctx) != pkg
+            ) {
+                Store.setVpnPackage(ctx, pkg)
+            }
             val target = Store.vpnPackage(ctx)
             val current = dpm.getAlwaysOnVpnPackage(admin)
             val lockdown = try {
@@ -229,6 +239,10 @@ object Policy {
             }
         }.onFailure { fail("Stores", it) }
 
+        // 4c. The filter itself, now that the slot is ours: start it so a fresh install,
+        // a reboot or a taken slot does not wait for the next alarm.
+        if (Store.vpnPackage(ctx) == pkg) runCatching { GuardApp.startFilter(ctx) }
+
         // 5. Apps blocked right now: the manual list plus every rule that is
         // active at this minute. One engine owns the decision.
         runCatching { BlockEngine.reconcile(ctx) }.onFailure { fail("Blocked apps", it) }
@@ -276,6 +290,66 @@ object Policy {
         for (protected in Store.protectedApps(ctx)) {
             runCatching { dpm.setUninstallBlocked(admin, protected, true) }.onFailure { fail(protected, it) }
         }
+
+        // The last step of every apply: ask the phone what it now holds, so the screen
+        // shows the phone's answer and never what this app meant to write.
+        refresh(ctx)
+    }
+
+    /**
+     * What the phone reports right now. Every value here is read back from the
+     * system, so a restriction that did not land, or one somebody else removed, shows
+     * up instead of being assumed.
+     */
+    data class PhoneState(
+        val at: Long,
+        val restrictions: Int,
+        val vpnPackage: String?,
+        val vpnLockdown: Boolean,
+        val dnsMode: Int,
+        val ownDataHeld: Boolean,
+        val ownUninstallBlocked: Boolean,
+    )
+
+    @Volatile
+    var phoneState: PhoneState? = null
+
+    fun refresh(ctx: Context) {
+        phoneState = readBack(ctx)
+    }
+
+    private fun readBack(ctx: Context): PhoneState? {
+        if (!isDeviceOwner(ctx)) return null
+        val d = dpm(ctx)
+        val a = admin(ctx)
+        val pkg = ctx.packageName
+        val restrictions = runCatching {
+            @Suppress("DEPRECATION")
+            d.getUserRestrictions(a).keySet().size
+        }.getOrElse {
+            synchronized(readFailures) { readFailures.add("Restrictions: ${it.javaClass.simpleName}") }
+            0
+        }
+        val vpn = runCatching { d.getAlwaysOnVpnPackage(a) }.getOrNull()
+        val lockdown = runCatching { d.isAlwaysOnVpnLockdownEnabled(a) }.getOrDefault(false)
+        val dnsMode = runCatching { d.getGlobalPrivateDnsMode(a) }
+            .getOrElse {
+                synchronized(readFailures) { readFailures.add("Private DNS: ${it.javaClass.simpleName}") }
+                DevicePolicyManager.PRIVATE_DNS_MODE_UNKNOWN
+            }
+        val held = runCatching {
+            if (Build.VERSION.SDK_INT >= 30) d.getUserControlDisabledPackages(a).contains(pkg) else false
+        }.getOrDefault(false)
+        val uninstallBlocked = runCatching { d.isUninstallBlocked(a, pkg) }.getOrDefault(false)
+        return PhoneState(
+            at = System.currentTimeMillis(),
+            restrictions = restrictions,
+            vpnPackage = vpn,
+            vpnLockdown = lockdown,
+            dnsMode = dnsMode,
+            ownDataHeld = held,
+            ownUninstallBlocked = uninstallBlocked,
+        )
     }
 
     private fun restrict(

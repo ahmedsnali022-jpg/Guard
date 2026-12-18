@@ -83,8 +83,14 @@ class DnsVpnService : VpnService() {
         val t = Thread {
             while (active) {
                 runCatching { BlockEngine.reconcile(this) }
+                // The filter is the process Android keeps alive for him, because the
+                // VPN is always on, so it also sweeps for a new app. The runtime
+                // receiver in the watcher is the fast path; this is the one that holds
+                // when the watcher itself is dead.
+                val watching = NewApps.watching(this)
+                if (watching) runCatching { NewApps.poll(this) }
                 try {
-                    Thread.sleep(60_000L)
+                    Thread.sleep(if (watching) NewApps.POLL_MS else 60_000L)
                 } catch (e: InterruptedException) {
                     return@Thread
                 }
@@ -145,6 +151,9 @@ class DnsVpnService : VpnService() {
             tun = pfd
             active = true
             running = true
+            // The 15 MB table is copied out of assets on first run and mapped: done off
+            // this thread so a query is never held up by it, and idempotent afterwards.
+            Thread { BigList.load(this) }.start()
             startTicker()
             worker = Thread({ readLoop(pfd) }, "guard-dns").also { it.start() }
         }

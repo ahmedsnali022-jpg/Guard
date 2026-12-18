@@ -11,6 +11,10 @@ class GuardApp : Application() {
         CrashLog.install(this)
         super.onCreate()
         Policy.apply(this)
+        // Any start of this process, including Android bringing the app back after it
+        // was killed, puts the watcher up again. Opening the screen is not what makes
+        // the protection true.
+        WatchService.sync(this)
         if (Store.bool(this, Store.DNS_FILTER, true)) startFilter(this)
     }
 

@@ -45,8 +45,13 @@ class PackageReceiver : BroadcastReceiver() {
         }
         if (intent.action != Intent.ACTION_PACKAGE_ADDED) return
         val pkg = intent.data?.schemeSpecificPart ?: return
-        // A replace is an update of an app that was already here, not a new install.
-        if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+        // A package change is exactly when a restriction can go missing, so the policy
+        // is put back and read back here rather than trusted from the last write.
+        runCatching { Policy.apply(context) }
+        runCatching { Policy.refresh(context) }
+        // A replace is normally an update of an app that was already here. It can also
+        // put a package on the phone that was not there, so the decision is left to the
+        // "what was already here" list rather than to EXTRA_REPLACING: one rule, one place.
         NewApps.handle(context, pkg)
     }
 }

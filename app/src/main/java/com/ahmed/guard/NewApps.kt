@@ -53,7 +53,11 @@ object NewApps {
         if (!newApps && !storeOnly) return
         val snapshot = Store.snapshot(ctx)
         if (snapshot.isEmpty() || pkg in snapshot) return
-        if (Store.autoBlocked(ctx).any { it.first == pkg }) return
+        // One Guard removed is gone. If it comes back, it is new again, so only a
+        // package Guard is still holding (suspended) is skipped. Before this, a
+        // reinstall of a removed app was never looked at a second time.
+        val prior = Store.autoBlocked(ctx).firstOrNull { it.first == pkg }
+        if (prior != null && !prior.third.startsWith("remov")) return
 
         // The store row is narrower than the New apps choice: it covers an app that
         // arrived from a store, and nothing else. When Android will not name the
@@ -74,19 +78,44 @@ object NewApps {
         val dpm = Policy.dpm(ctx)
         val admin = Policy.admin(ctx)
         val now = System.currentTimeMillis()
-        if (chosen == Store.NEW_APP_REMOVE) {
+        val outcome = if (chosen == Store.NEW_APP_REMOVE) {
             when {
-                uninstall(ctx, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "removing$note")
-                lock(ctx, dpm, admin, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "locked$note, remove refused")
-                else -> Store.addAutoBlocked(ctx, pkg, now, "could not remove or lock")
+                uninstall(ctx, pkg) -> "removing$note"
+                lock(ctx, dpm, admin, pkg) -> "locked$note, remove refused"
+                else -> "could not remove or lock"
             }
         } else {
             when {
-                lock(ctx, dpm, admin, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "locked$note")
-                uninstall(ctx, pkg) -> Store.addAutoBlocked(ctx, pkg, now, "removing$note, lock refused")
-                else -> Store.addAutoBlocked(ctx, pkg, now, "could not lock or remove")
+                lock(ctx, dpm, admin, pkg) -> "locked$note"
+                uninstall(ctx, pkg) -> "removing$note, lock refused"
+                else -> "could not lock or remove"
             }
         }
+        Store.addAutoBlocked(ctx, pkg, now, outcome)
+        // The log screen says what Guard did to an arriving app and when, so nothing
+        // it removes is silent.
+        RequestLog.add(
+            LogEntry(
+                time = now,
+                host = if (outcome.startsWith("remov")) "new app removed" else "new app held",
+                app = pkg,
+                layer = "new apps",
+                pattern = outcome,
+            )
+        )
+    }
+
+    /**
+     * Takes the "what was already here" list when the choice needs one and none was
+     * taken. Without this a phone that inherited the choice from an older build has an
+     * empty list, and an empty list makes every arriving app look old, so the rule
+     * silently does nothing. Called when the watcher starts, never from the arrival
+     * path: an app that has already landed must not be written into the list of old ones.
+     */
+    fun ensureSnapshot(ctx: Context) {
+        if (!watching(ctx)) return
+        if (Store.snapshot(ctx).isNotEmpty()) return
+        takeSnapshot(ctx)
     }
 
     /**
@@ -155,7 +184,7 @@ object NewApps {
         if (snapshot.isEmpty()) return
         for (pkg in Store.allPackages(ctx)) {
             if (pkg == ctx.packageName || pkg in snapshot) continue
-            handle(ctx, pkg)
+            runCatching { handle(ctx, pkg) }
         }
     }
 

@@ -128,13 +128,19 @@ class WatchService : Service() {
         var running = false
             private set
 
-        fun needsWatch(ctx: Context): Boolean {
-            val rules = AppRules.all(ctx).values
-            val rulesNeed = rules.any { it.mode == BlockMode.BUDGET || it.mode == BlockMode.SCHEDULE }
-            // The new-apps watcher lives here too: it needs the runtime receiver
-            // and the 15 second package poll, not only the app rules.
-            return rulesNeed || NewApps.watching(ctx)
-        }
+        /** When this run of the watcher started, for the status screen. */
+        @Volatile
+        var startedAt: Long = 0L
+            private set
+
+        /**
+         * The watcher is the rules engine, not a helper for app rules. It has to be up
+         * whenever Guard owns the phone, whether or not the app has been opened and
+         * whether or not any app rule exists; otherwise the protection only exists
+         * while the screen is on, which is exactly what he saw.
+         */
+        fun needsWatch(ctx: Context): Boolean =
+            Policy.isDeviceOwner(ctx) && Store.bool(ctx, Store.ENABLED, true)
 
         /** Starts or stops the watchdog to match what the rules need. */
         fun sync(ctx: Context) {
@@ -176,7 +182,16 @@ class WatchService : Service() {
             return
         }
         running = true
+        startedAt = System.currentTimeMillis()
         Policy.watchError = null
+        // Every restart is a fresh chance for a restriction to be missing, so the whole
+        // device policy is put back and then read back from the phone, never assumed.
+        runCatching { Policy.apply(this) }
+        runCatching { Policy.refresh(this) }
+        // The list of what was already here is taken when the watcher starts, never
+        // when an app arrives, so an app that has already landed cannot be written
+        // into it and mistaken for an old one.
+        runCatching { NewApps.ensureSnapshot(this) }
         registerInstallWatcher()
         registerScreenWatcher()
         startTicker()
@@ -242,12 +257,14 @@ class WatchService : Service() {
         if (ticker != null) return
         val t = Thread {
             while (running) {
+                // First, before anything that can take time: the safety net for an app
+                // that arrived while the service was down or asleep. The runtime
+                // receiver is what catches an install while the service is up.
+                runCatching { NewApps.poll(this) }
                 val rules = AppRules.all(this)
                 val budgeted = rules.filterValues { it.mode == BlockMode.BUDGET }.keys
                 if (budgeted.isNotEmpty()) runCatching { trackUsage(this, budgeted) }
                 runCatching { BlockEngine.reconcile(this) }
-                // The safety net: anything that arrived while the service was down.
-                runCatching { NewApps.poll(this) }
                 val wait = nextWait(this)
                 try {
                     sleepFor(wait)
@@ -270,8 +287,26 @@ class WatchService : Service() {
         return START_STICKY
     }
 
+    /**
+     * Swiping the app away must not stop the rules: the watcher is the rules engine.
+     * START_STICKY plus this explicit restart request is what keeps it up.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (needsWatch(this)) {
+            runCatching {
+                startForegroundService(Intent(this, WatchService::class.java))
+            }
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         running = false
+        startedAt = 0L
+        // Killed by the system, or by Android deciding the app is idle: the rules stop
+        // being checked, so the alarm chain is asked to bring the watcher back. The
+        // service is also START_STICKY, so Android usually restarts it by itself.
+        if (needsWatch(this)) runCatching { TickReceiver.schedule(this) }
         ticker?.interrupt()
         ticker = null
         installReceiver?.let { runCatching { unregisterReceiver(it) } }

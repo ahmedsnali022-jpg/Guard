@@ -116,7 +116,10 @@ class RuleSet(
             null -> {}
             else -> return Verdict(v.first, "rule", v.second)
         }
-        // 3. the plain domain blocklist
+        // 3. the phone-wide table, the same one SafeWeb ships. A per-app or global
+        // allow above still wins, so his own exceptions keep working.
+        if (BigList.blocked(host)) return Verdict(Action.BLOCK, "phone list", host)
+        // 3b. the plain domain blocklist
         if (inList(blocklist, host)) return Verdict(Action.BLOCK, "blocklist", host)
         // 4. known DNS-over-HTTPS hosts
         if (inList(dohHosts, host)) return Verdict(Action.BLOCK, "DoH list", host)

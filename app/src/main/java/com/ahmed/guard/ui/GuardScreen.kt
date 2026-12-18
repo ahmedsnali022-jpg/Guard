@@ -119,6 +119,10 @@ data class GuardState(
     val vpn: String = "",
     val dns: String = "",
     val filterRunning: Boolean = false,
+    /** The battery exemption, as the phone reports it. */
+    val batteryExempt: Boolean = false,
+    /** The last read-back from the phone: restrictions in force, own data held. */
+    val phone: com.ahmed.guard.Policy.PhoneState? = null,
     val error: String? = null,
     val pinSet: Boolean = false,
     /** The lock mechanism he chose: password, time, none, or empty when nothing is chosen. */
@@ -327,6 +331,8 @@ fun loadState(ctx: Context): GuardState {
         vpn = Policy.vpnSummary(ctx),
         dns = Policy.dnsSummary(ctx),
         filterRunning = DnsVpnService.running,
+        batteryExempt = com.ahmed.guard.Power.exempt(ctx),
+        phone = Policy.phoneState,
         error = Policy.lastError,
         pinSet = Pin.isSet(ctx),
         lockMechanism = Store.lockMechanism(ctx),
@@ -355,6 +361,14 @@ fun loadState(ctx: Context): GuardState {
         storeSummary = Policy.storeSummary(ctx),
         problems = Policy.failures() + Policy.readErrors() + listOfNotNull(
             BlockEngine.clockNotice,
+            if (!com.ahmed.guard.Power.exempt(ctx)) {
+                "Android may freeze Guard in the background, and an app installed while the phone sleeps can slip past. Allow it to run without battery limits."
+            } else {
+                null
+            },
+            Policy.phoneState?.takeIf { !it.ownDataHeld || !it.ownUninstallBlocked }?.let {
+                "The phone is not protecting Guard itself: its data can be cleared or it can be uninstalled from Settings."
+            },
             if (!usageOk && rulesNow.values.any { it.mode == com.ahmed.guard.BlockMode.BUDGET }) {
                 "Daily minutes are not being counted: Device owner has no Usage access, so no minute limit can fire today."
             } else {
@@ -1562,6 +1576,29 @@ fun Banner(text: String) {
 @Composable
 private fun StatusBlock(state: GuardState) {
     val ctx = LocalContext.current
+    var showSteps by remember { mutableStateOf(false) }
+    if (showSteps) {
+        AlertDialog(
+            onDismissRequest = { showSteps = false },
+            title = { Text(stringResource(R.string.battery_steps_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.battery_steps_body),
+                    color = TextMain,
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSteps = false
+                    com.ahmed.guard.Power.request(ctx)
+                }) { Text(stringResource(R.string.battery_allow)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSteps = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
     Column(Modifier.fillMaxWidth()) {
         StatusRow(
             label = stringResource(R.string.status_filter),
@@ -1599,6 +1636,36 @@ private fun StatusBlock(state: GuardState) {
             },
             info = stringResource(R.string.info_background),
         )
+        StatusRow(
+            label = stringResource(R.string.status_list),
+            value = com.ahmed.guard.BigList.state,
+            info = stringResource(R.string.info_list),
+            valueColor = if (com.ahmed.guard.BigList.loaded()) Good else Accent,
+        )
+        StatusRow(
+            label = stringResource(R.string.status_survives),
+            value = stringResource(R.string.survives_value),
+            info = stringResource(R.string.info_survives),
+        )
+        StatusRow(
+            label = stringResource(R.string.status_battery),
+            value = if (state.batteryExempt) stringResource(R.string.battery_unrestricted)
+            else stringResource(R.string.battery_restricted),
+            info = stringResource(R.string.info_battery),
+            valueColor = if (state.batteryExempt) Good else Danger,
+            action = if (state.batteryExempt) null else stringResource(R.string.battery_steps),
+            onAction = { showSteps = true },
+        )
+        state.phone?.let { phone ->
+            val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(phone.at))
+            StatusRow(
+                label = stringResource(R.string.status_onphone),
+                value = stringResource(R.string.onphone_value, phone.restrictions, clock),
+                info = stringResource(R.string.info_onphone),
+                valueColor = if (phone.ownDataHeld && phone.ownUninstallBlocked) Good else Danger,
+            )
+        }
         // The owner row above already answers this one, so it is not repeated here.
         for ((label, value) in state.ownerReport.filter { it.first != "Device owner" }) {
             StatusRow(

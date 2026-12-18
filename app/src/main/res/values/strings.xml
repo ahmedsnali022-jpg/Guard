@@ -241,6 +241,22 @@
     <string name="status_stopped">stopped</string>
     <string name="status_waiting">waiting for a rule</string>
     <string name="status_not_needed">not needed</string>
+    <string name="status_battery">Battery</string>
+    <string name="battery_unrestricted">unrestricted</string>
+    <string name="battery_restricted">restricted</string>
+    <string name="battery_allow">Allow</string>
+    <string name="info_battery">unrestricted means Android will not freeze Guard in the background, which is what keeps an install from slipping past while the phone sleeps. restricted means XOS may stop it. Allow opens the system dialog; only the phone can grant it.</string>
+    <string name="status_onphone">On the phone</string>
+    <string name="onphone_value">%1$d restrictions · checked %2$s</string>
+    <string name="status_list">Phone-wide list</string>
+    <string name="info_list">The block list the DNS filter answers from: the same table SafeWeb ships, 1.88 million domains, hashed and sorted, memory-mapped so it costs no memory worth counting. A hit returns NXDOMAIN for every app, whether or not any app is on screen.</string>
+    <string name="status_survives">Without the app</string>
+    <string name="survives_value">Android holds the locks</string>
+    <string name="info_survives">Android itself enforces these with the app not running: the always-on VPN slot, blocked installs, blocked uninstalls, the Private DNS lock, and suspended apps. The rest - new-app removal, minute budgets, scheduled blocks and the DNS answers - need the background service, which is why the watchdog restarts it and the battery exemption matters.</string>
+    <string name="battery_steps">Steps</string>
+    <string name="battery_steps_title">Infinix steps, once</string>
+    <string name="battery_steps_body">XOS freezes background apps harder than stock Android. These are the ones no app can do for you:\n\n1. Settings, Apps, Device owner, Battery: Unrestricted.\n2. Same screen, Autostart or App launch: allow it.\n3. Settings, Battery: turn off any app freezer or smart power saving that names Device owner.\n4. In the recent-apps screen, lock Device owner so a Clear all does not close it.\n\nThe Allow button opens Android\'s own exemption dialog.</string>
+    <string name="info_onphone">What the phone itself reports, read back after every change and every package install: how many restrictions are actually in force, and whether Guard\'s own data and uninstall are protected.</string>
 
     <string name="info_owner">yes means this app is the phone\'s device owner, which is what lets it lock the settings it locks. no means every switch here can be changed by hand.</string>
     <string name="info_component">The name the phone uses for this app\'s admin. You only need it when another app takes ownership of the phone.</string>

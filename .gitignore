@@ -1,3 +1,16 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+*.apk
+*.aab
+
+# The signing key never lives in the repo.
 keystore/
 *.jks
 *.keystore
