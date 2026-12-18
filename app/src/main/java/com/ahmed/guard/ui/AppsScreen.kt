@@ -297,17 +297,15 @@ private fun dayLabel(day: Int): String = when (day) {
     else -> "Su"
 }
 
-/** One per-app screen, two ticks per app: uninstall blocked, permissions pinned. */
+/** One per-app screen, two ticks per app: no uninstall, no clear or force-stop. */
 @Composable
 fun ProtectScreen(
     apps: List<Pair<String, String>>,
     uninstallBlocked: Set<String>,
-    pinned: Set<String>,
     noClear: Set<String>,
     refused: Set<String>,
     editable: Boolean,
     onToggleUninstall: (String, Boolean) -> Unit,
-    onTogglePin: (String, Boolean) -> Unit,
     onToggleNoClear: (String, Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -315,7 +313,7 @@ fun ProtectScreen(
     // What the phone actually took: anything it refused is not counted or shown as on.
     val noClearOn = noClear - refused
     val protectedCount = apps.count {
-        it.first in uninstallBlocked || it.first in pinned || it.first in noClearOn
+        it.first in uninstallBlocked || it.first in noClearOn
     }
     val filtered = if (query.isBlank()) {
         apps
@@ -354,10 +352,9 @@ fun ProtectScreen(
         LazyColumn(Modifier.fillMaxWidth()) {
             items(filtered) { (pkg, name) ->
                 val noUninstall = pkg in uninstallBlocked
-                val isPinned = pkg in pinned
                 val clearBlocked = pkg in noClearOn
                 val clearRefused = pkg in refused && pkg in noClear
-                val anyOn = noUninstall || isPinned || clearBlocked
+                val anyOn = noUninstall || clearBlocked
                 Column {
                     Row(
                         Modifier
@@ -390,13 +387,6 @@ fun ProtectScreen(
                                 on = noUninstall,
                                 enabled = editable,
                                 onClick = { onToggleUninstall(pkg, !noUninstall) },
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            StatePill(
-                                text = stringResource(R.string.chip_perms_pinned),
-                                on = isPinned,
-                                enabled = editable,
-                                onClick = { onTogglePin(pkg, !isPinned) },
                             )
                             Spacer(Modifier.height(8.dp))
                             StatePill(

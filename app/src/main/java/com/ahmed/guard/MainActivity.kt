@@ -416,20 +416,12 @@ class MainActivity : ComponentActivity() {
                     Screen.PROTECT -> ProtectScreen(
                         apps = state.installedApps,
                         uninstallBlocked = state.protectedApps,
-                        pinned = state.pinnedApps,
                         noClear = state.userControlApps,
                         refused = state.userControlRefused,
                         editable = canEdit(),
                         onToggleUninstall = { pkg, on ->
                             if (canEdit()) {
                                 if (on) Store.protect(this, pkg) else Store.unprotect(this, pkg)
-                                Policy.apply(this)
-                                reload()
-                            }
-                        },
-                        onTogglePin = { pkg, on ->
-                            if (canEdit()) {
-                                if (on) Store.pinApp(this, pkg) else Store.unpinApp(this, pkg)
                                 Policy.apply(this)
                                 reload()
                             }

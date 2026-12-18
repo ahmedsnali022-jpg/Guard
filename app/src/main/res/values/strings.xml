@@ -269,13 +269,12 @@
         <item quantity="other">%d apps protected</item>
     </plurals>
     <string name="protect_row_title">Protect apps</string>
-    <string name="protect_summary">%1$d no uninstall, %2$d permissions pinned</string>
-    <string name="protect_row_hint">One screen, two ticks per app: block uninstall, and pin the permissions the app already holds so Settings cannot take them away. The switch above this row is different: it applies to every app and stops data being wiped or permissions changed.</string>
+    <string name="protect_summary">%1$d apps with no uninstall</string>
+    <string name="protect_row_hint">Two ticks per app: block uninstall, and stop the app\'s data being cleared or the app being force-stopped. The switch in the apps list above is different: it applies to every app at once.</string>
     <string name="protect_screen_title">Protect apps</string>
     <string name="chip_no_uninstall">No uninstall</string>
     <string name="chip_no_clear">No clear or force-stop</string>
     <string name="protect_refused">Phone refused this</string>
-    <string name="chip_perms_pinned">Permissions pinned</string>
     <string name="new_app_action_title">What happens to a new app</string>
     <string name="new_app_off">Off: a new app just arrives</string>
     <string name="new_app_block">Block: the install is refused</string>

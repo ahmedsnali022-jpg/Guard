@@ -156,7 +156,6 @@ data class GuardState(
     val newAppAction: String = "lock",
     val appRules: Map<String, AppRule> = emptyMap(),
     val usageAllowed: Boolean = false,
-    val pinnedApps: Set<String> = emptySet(),
     val userControlApps: Set<String> = emptySet(),
     val userControlRefused: Set<String> = emptySet(),
     val enabled: Boolean = true,
@@ -349,7 +348,6 @@ fun loadState(ctx: Context): GuardState {
         newAppAction = Store.newAppAction(ctx),
         appRules = rulesNow,
         usageAllowed = usageOk,
-        pinnedApps = Store.pinnedApps(ctx),
         userControlApps = Store.userControlApps(ctx),
         userControlRefused = Store.userControlRefused(ctx),
         enabled = Store.bool(ctx, Store.ENABLED, true),
@@ -628,12 +626,8 @@ private fun Content(
                 label = stringResource(R.string.protect_row_title),
                 sub = when {
                     state.values[Store.BLOCK_ALL_UNINSTALL] == true -> stringResource(R.string.uninstall_all_sub)
-                    state.protectedApps.isEmpty() && state.pinnedApps.isEmpty() -> stringResource(R.string.uninstall_none_sub)
-                    else -> stringResource(
-                        R.string.protect_summary,
-                        state.protectedApps.size,
-                        state.pinnedApps.size,
-                    )
+                    state.protectedApps.isEmpty() -> stringResource(R.string.uninstall_none_sub)
+                    else -> stringResource(R.string.protect_summary, state.protectedApps.size)
                 },
                 info = stringResource(R.string.protect_row_hint),
                 action = stringResource(R.string.manage),

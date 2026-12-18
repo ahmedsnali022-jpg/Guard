@@ -243,7 +243,9 @@ object Policy {
 
         // 7. Protected apps keep their permissions: every dangerous permission they
         // already hold becomes policy-owned, so Settings cannot take it away.
-        runCatching { pinPermissions(ctx, dpm, admin) }.onFailure { fail("Permissions", it) }
+        // Permission pinning is gone: it cannot cover Usage access, battery optimisation
+        // or accessibility. Anything it left behind is handed back once, then forgotten.
+        runCatching { releasePinsOnce(ctx, dpm, admin) }.onFailure { fail("Permissions", it) }
         // Apps he does not want cleared or force-stopped. The whole list is sent
         // every time, so a reboot or a re-apply puts it back exactly as it was.
         runCatching { applyUserControl(ctx, dpm, admin) }.onFailure { fail("App protection", it) }
@@ -408,43 +410,10 @@ object Policy {
         Store.setUserControlRefused(ctx, if (ok) emptySet() else wanted)
     }
 
-    /**
-     * Pins the runtime permissions a protected app already holds. Nothing is
-     * granted that the app did not have; removing protection hands them back to
-     * normal user control.
-     */
-    @Suppress("DEPRECATION")
-    private fun pinPermissions(ctx: Context, dpm: DevicePolicyManager, admin: ComponentName) {
-        val pm = ctx.packageManager
-        val want = HashSet<String>()
-        for (pkg in Store.pinnedApps(ctx)) {
-            val info = runCatching {
-                pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_PERMISSIONS)
-            }.getOrNull() ?: continue
-            val requested = info.requestedPermissions ?: continue
-            val flags = info.requestedPermissionsFlags ?: continue
-            for (i in requested.indices) {
-                val perm = requested[i]
-                if (perm == null) continue
-                val granted = (flags[i] and android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
-                if (!granted) continue
-                val dangerous = runCatching {
-                    (pm.getPermissionInfo(perm, 0).protectionLevel and
-                        android.content.pm.PermissionInfo.PROTECTION_DANGEROUS) != 0
-                }.getOrDefault(false)
-                if (!dangerous) continue
-                runCatching {
-                    dpm.setPermissionGrantState(
-                        admin,
-                        pkg,
-                        perm,
-                        DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
-                    )
-                }.onFailure { fail("$pkg $perm", it) }
-                want.add("$pkg|$perm")
-            }
-        }
-        for (entry in Store.pinnedPerms(ctx) - want) {
+    /** Hands any pinned permission back to normal user control, once, and clears the flags. */
+    private fun releasePinsOnce(ctx: Context, dpm: DevicePolicyManager, admin: ComponentName) {
+        if (Store.bool(ctx, "pins_released", false)) return
+        for (entry in Store.pinnedPerms(ctx)) {
             val cut = entry.indexOf('|')
             if (cut <= 0) continue
             runCatching {
@@ -456,7 +425,9 @@ object Policy {
                 )
             }
         }
-        Store.setPinnedPerms(ctx, want)
+        Store.setPinnedPerms(ctx, emptySet())
+        Store.prefs(ctx).edit().remove("pinned_apps").commit()
+        Store.setBool(ctx, "pins_released", true)
     }
 
     private fun privateDnsError(result: Int): String = when (result) {
