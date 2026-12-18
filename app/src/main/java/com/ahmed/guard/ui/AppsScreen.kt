@@ -303,13 +303,20 @@ fun ProtectScreen(
     apps: List<Pair<String, String>>,
     uninstallBlocked: Set<String>,
     pinned: Set<String>,
+    noClear: Set<String>,
+    refused: Set<String>,
     editable: Boolean,
     onToggleUninstall: (String, Boolean) -> Unit,
     onTogglePin: (String, Boolean) -> Unit,
+    onToggleNoClear: (String, Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val protectedCount = apps.count { it.first in uninstallBlocked || it.first in pinned }
+    // What the phone actually took: anything it refused is not counted or shown as on.
+    val noClearOn = noClear - refused
+    val protectedCount = apps.count {
+        it.first in uninstallBlocked || it.first in pinned || it.first in noClearOn
+    }
     val filtered = if (query.isBlank()) {
         apps
     } else {
@@ -348,7 +355,9 @@ fun ProtectScreen(
             items(filtered) { (pkg, name) ->
                 val noUninstall = pkg in uninstallBlocked
                 val isPinned = pkg in pinned
-                val anyOn = noUninstall || isPinned
+                val clearBlocked = pkg in noClearOn
+                val clearRefused = pkg in refused && pkg in noClear
+                val anyOn = noUninstall || isPinned || clearBlocked
                 Column {
                     Row(
                         Modifier
@@ -389,6 +398,21 @@ fun ProtectScreen(
                                 enabled = editable,
                                 onClick = { onTogglePin(pkg, !isPinned) },
                             )
+                            Spacer(Modifier.height(8.dp))
+                            StatePill(
+                                text = stringResource(R.string.chip_no_clear),
+                                on = clearBlocked,
+                                enabled = editable,
+                                onClick = { onToggleNoClear(pkg, !(clearBlocked || clearRefused)) },
+                            )
+                            if (clearRefused) {
+                                Text(
+                                    stringResource(R.string.protect_refused),
+                                    color = Danger,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
                         }
                     }
                     FlatDivider()

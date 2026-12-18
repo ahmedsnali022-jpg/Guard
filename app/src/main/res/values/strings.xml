@@ -253,6 +253,8 @@
     <string name="protect_row_hint">One screen, two ticks per app: block uninstall, and pin the permissions the app already holds so Settings cannot take them away. The switch above this row is different: it applies to every app and stops data being wiped or permissions changed.</string>
     <string name="protect_screen_title">Protect apps</string>
     <string name="chip_no_uninstall">No uninstall</string>
+    <string name="chip_no_clear">No clear or force-stop</string>
+    <string name="protect_refused">Phone refused this</string>
     <string name="chip_perms_pinned">Permissions pinned</string>
     <string name="new_app_action_title">What happens to a new app</string>
     <string name="new_app_off">Off: a new app just arrives</string>

@@ -346,6 +346,8 @@ class MainActivity : ComponentActivity() {
                         apps = state.installedApps,
                         uninstallBlocked = state.protectedApps,
                         pinned = state.pinnedApps,
+                        noClear = state.userControlApps,
+                        refused = state.userControlRefused,
                         editable = canEdit(),
                         onToggleUninstall = { pkg, on ->
                             if (canEdit()) {
@@ -357,6 +359,15 @@ class MainActivity : ComponentActivity() {
                         onTogglePin = { pkg, on ->
                             if (canEdit()) {
                                 if (on) Store.pinApp(this, pkg) else Store.unpinApp(this, pkg)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onToggleNoClear = { pkg, on ->
+                            if (canEdit()) {
+                                val next = Store.userControlApps(this).toMutableSet()
+                                if (on) next.add(pkg) else next.remove(pkg)
+                                Store.setUserControlApps(this, next)
                                 Policy.apply(this)
                                 reload()
                             }

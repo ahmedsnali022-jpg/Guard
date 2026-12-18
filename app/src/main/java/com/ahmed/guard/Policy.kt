@@ -216,6 +216,9 @@ object Policy {
         // 7. Protected apps keep their permissions: every dangerous permission they
         // already hold becomes policy-owned, so Settings cannot take it away.
         runCatching { pinPermissions(ctx, dpm, admin) }.onFailure { fail("Permissions", it) }
+        // Apps he does not want cleared or force-stopped. The whole list is sent
+        // every time, so a reboot or a re-apply puts it back exactly as it was.
+        runCatching { applyUserControl(ctx, dpm, admin) }.onFailure { fail("App protection", it) }
 
         // 8. Guard can never be uninstalled, and neither can the chosen apps.
         runCatching { dpm.setUninstallBlocked(admin, pkg, true) }.onFailure { fail("Uninstall", it) }
@@ -264,6 +267,12 @@ object Policy {
             runCatching { dpm.clearUserRestriction(admin, key) }.onFailure { fail(key, it) }
         }
         runCatching { dpm.setGlobalPrivateDnsModeOpportunistic(admin) }.onFailure { fail("Private DNS", it) }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 30) {
+                dpm.setUserControlDisabledPackages(admin, emptyList())
+            }
+        }
+        Store.setUserControlRefused(ctx, emptySet())
         runCatching { BlockEngine.releaseAll(ctx) }.onFailure { fail("Suspended apps", it) }
         for (entry in Store.pinnedPerms(ctx)) {
             val cut = entry.indexOf('|')
@@ -350,6 +359,25 @@ object Policy {
     private fun takeOver(dpm: DevicePolicyManager, admin: ComponentName, key: String) {
         runCatching { dpm.addUserRestriction(admin, key) }
         runCatching { dpm.clearUserRestriction(admin, key) }
+    }
+
+    /**
+     * Stops the user clearing an app's data or force-stopping it, per package.
+     * Android 11 and newer only. A refusal is recorded rather than swallowed, so
+     * the screen can say the phone would not do it instead of showing it as on.
+     */
+    private fun applyUserControl(
+        ctx: Context,
+        dpm: DevicePolicyManager,
+        admin: ComponentName,
+    ) {
+        val wanted = Store.userControlApps(ctx)
+        if (Build.VERSION.SDK_INT < 30) {
+            Store.setUserControlRefused(ctx, wanted)
+            return
+        }
+        val ok = runCatching { dpm.setUserControlDisabledPackages(admin, wanted.toList()) }.isSuccess
+        Store.setUserControlRefused(ctx, if (ok) emptySet() else wanted)
     }
 
     /**

@@ -243,6 +243,25 @@ object Store {
 
     private const val KEY_PINNED_APPS = "pinned_apps"
 
+    private const val KEY_USER_CONTROL = "user_control_apps"
+    private const val KEY_USER_CONTROL_REFUSED = "user_control_refused"
+
+    /** Apps the user may not clear the data of or force-stop. */
+    fun userControlApps(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_USER_CONTROL, null)?.toSet() ?: emptySet()
+
+    fun setUserControlApps(ctx: Context, values: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_USER_CONTROL, HashSet(values)).commit()
+    }
+
+    /** What the phone refused the last time the list was applied. */
+    fun userControlRefused(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_USER_CONTROL_REFUSED, null)?.toSet() ?: emptySet()
+
+    fun setUserControlRefused(ctx: Context, values: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_USER_CONTROL_REFUSED, HashSet(values)).commit()
+    }
+
     /** Apps whose permissions Guard pins. */
     fun pinnedApps(ctx: Context): Set<String> =
         prefs(ctx).getStringSet(KEY_PINNED_APPS, null)?.toSet() ?: emptySet()

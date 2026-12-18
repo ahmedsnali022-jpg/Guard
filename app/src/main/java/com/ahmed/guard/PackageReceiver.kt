@@ -26,6 +26,23 @@ class PackageReceiver : BroadcastReceiver() {
             NewApps.onUninstallResult(context, finished, status, message)
             return
         }
+        // Clearing an app's data removes its permissions and anything Guard gave it.
+        // This broadcast is exempt from the implicit-broadcast ban, so it arrives
+        // even in the background: put the protection back and say it happened.
+        if (intent.action == Intent.ACTION_PACKAGE_DATA_CLEARED) {
+            val cleared = intent.data?.schemeSpecificPart ?: return
+            Policy.apply(context)
+            RequestLog.add(
+                LogEntry(
+                    time = System.currentTimeMillis(),
+                    host = "app data cleared",
+                    app = cleared,
+                    layer = "protection",
+                    pattern = null,
+                )
+            )
+            return
+        }
         if (intent.action != Intent.ACTION_PACKAGE_ADDED) return
         val pkg = intent.data?.schemeSpecificPart ?: return
         // A replace is an update of an app that was already here, not a new install.
