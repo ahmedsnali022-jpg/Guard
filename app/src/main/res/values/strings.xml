@@ -30,7 +30,7 @@
     <string name="sw_block_dev_options">Block developer options</string>
     <string name="sw_block_dev_options_desc">Closes adb and wireless debugging.</string>
     <string name="sw_block_clock">Block clock changes</string>
-    <string name="sw_block_clock_desc">Includes switching automatic time off.</string>
+    <string name="sw_block_clock_desc">Stops the date and time being changed by hand, and includes switching automatic time off. Without it, moving the clock forward can reset a daily minute budget, because the phone decides which day it is.</string>
     <string name="sw_block_tethering">Block hotspot and tethering</string>
     <string name="sw_block_apps_control">Block clearing or force-stopping apps</string>
     <string name="sw_block_apps_control_desc">Applies to every app, and there is no per-app version of it: Android offers this one as a whole-device restriction. It stops another app\'s data being wiped or its permissions changed from Settings. Separately, a Protected app keeps every dangerous permission it already holds: that grant becomes policy-owned and Settings shows it as managed. A permission the app has never been granted is not invented, and a newly requested one still asks once.</string>

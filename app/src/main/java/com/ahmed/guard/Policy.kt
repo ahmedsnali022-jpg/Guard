@@ -187,7 +187,12 @@ object Policy {
         restrict(dpm, admin, UserManager.DISALLOW_SAFE_BOOT, Store.bool(ctx, Store.BLOCK_SAFE_MODE))
         restrict(dpm, admin, UserManager.DISALLOW_FACTORY_RESET, Store.bool(ctx, Store.BLOCK_FACTORY_RESET))
         restrict(dpm, admin, UserManager.DISALLOW_DEBUGGING_FEATURES, Store.bool(ctx, Store.BLOCK_DEV_OPTIONS))
-        restrict(dpm, admin, UserManager.DISALLOW_CONFIG_DATE_TIME, Store.bool(ctx, Store.BLOCK_CLOCK))
+        restrict(
+            dpm,
+            admin,
+            UserManager.DISALLOW_CONFIG_DATE_TIME,
+            Store.bool(ctx, Store.BLOCK_CLOCK, false),
+        )
         restrict(dpm, admin, UserManager.DISALLOW_CONFIG_TETHERING, Store.bool(ctx, Store.BLOCK_TETHERING))
         if (Build.VERSION.SDK_INT >= 33) {
             restrict(dpm, admin, UserManager.DISALLOW_WIFI_TETHERING, Store.bool(ctx, Store.BLOCK_TETHERING))

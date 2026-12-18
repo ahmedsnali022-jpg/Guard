@@ -101,7 +101,7 @@ val SWITCHES = listOf(
     SwitchRow(Store.BLOCK_SAFE_MODE, R.string.sw_block_safe_mode, null),
     SwitchRow(Store.BLOCK_FACTORY_RESET, R.string.sw_block_factory_reset, null),
     SwitchRow(Store.BLOCK_DEV_OPTIONS, R.string.sw_block_dev_options, R.string.sw_block_dev_options_desc),
-    SwitchRow(Store.BLOCK_CLOCK, R.string.sw_block_clock, R.string.sw_block_clock_desc),
+    SwitchRow(Store.BLOCK_CLOCK, R.string.sw_block_clock, R.string.sw_block_clock_desc, defaultOn = false),
     SwitchRow(Store.BLOCK_TETHERING, R.string.sw_block_tethering, null),
     SwitchRow(Store.BLOCK_APPS_CONTROL, R.string.sw_block_apps_control, R.string.sw_block_apps_control_desc),
 )

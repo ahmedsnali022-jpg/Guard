@@ -11,9 +11,11 @@ import java.util.Calendar
  * to recover time that passed while the watcher was not running.
  */
 object UsageClock {
-    private fun dayKey(): String {
-        val c = Calendar.getInstance()
-        return "${c.get(Calendar.YEAR)}-${c.get(Calendar.DAY_OF_YEAR)}"
+    /** The local day as a plain number, so days can be compared. */
+    private fun dayIndex(): Long {
+        val now = System.currentTimeMillis()
+        val offset = java.util.TimeZone.getDefault().getOffset(now)
+        return Math.floorDiv(now + offset, 86_400_000L)
     }
 
     private fun p(ctx: Context, key: String) = Store.prefs(ctx)
@@ -21,15 +23,49 @@ object UsageClock {
     private fun keyAcc(pkg: String) = "usage_acc_$pkg"
     private fun keyStart(pkg: String) = "usage_start_$pkg"
     private fun keyDay(pkg: String) = "usage_day_$pkg"
+    private fun keyDayMono(pkg: String) = "usage_day_mono_$pkg"
 
+    private const val A_DAY_MS = 24L * 60L * 60L * 1000L
+
+    /**
+     * Rolls the daily budget only when the phone's date has genuinely moved on.
+     * A date moved forward on its own is not enough: a full day has to have passed on
+     * the monotonic clock since this budget day started. A date moved backwards never
+     * rolls, and a time zone change is treated the same way, because it only shifts
+     * the day index by one.
+     *
+     * The one exception is a reboot: the monotonic clock restarts with the phone, so a
+     * forward date change of a day or two right after a reboot is accepted, otherwise
+     * budgets would stop resetting for as long as the phone stays up.
+     */
     private fun rollIfNewDay(ctx: Context, pkg: String) {
         val prefs = p(ctx, "")
-        if (prefs.getString(keyDay(pkg), null) == dayKey()) return
-        prefs.edit()
-            .putLong(keyAcc(pkg), 0L)
-            .putLong(keyStart(pkg), 0L)
-            .putString(keyDay(pkg), dayKey())
-            .commit()
+        val stored = prefs.getLong(keyDay(pkg), Long.MIN_VALUE)
+        val index = dayIndex()
+        val mono = SystemClock.elapsedRealtime()
+        if (stored == Long.MIN_VALUE) {
+            prefs.edit()
+                .putLong(keyDay(pkg), index)
+                .putLong(keyDayMono(pkg), mono)
+                .commit()
+            return
+        }
+        if (index == stored) return
+        val anchor = prefs.getLong(keyDayMono(pkg), 0L)
+        val rebooted = anchor > mono
+        val sinceStart = if (rebooted) 0L else (mono - anchor).coerceAtLeast(0L)
+        val forward = index > stored
+        val rolledByReboot = rebooted && forward && (index - stored) in 1L..2L
+        if (forward && (sinceStart >= A_DAY_MS || rolledByReboot)) {
+            prefs.edit()
+                .putLong(keyAcc(pkg), 0L)
+                .putLong(keyStart(pkg), 0L)
+                .putLong(keyDay(pkg), index)
+                .putLong(keyDayMono(pkg), mono)
+                .commit()
+        }
+        // Anything else keeps counting on the same budget: a clock jump alone never
+        // reopens an app.
     }
 
     /**
