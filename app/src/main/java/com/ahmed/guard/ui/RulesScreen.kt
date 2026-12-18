@@ -536,7 +536,7 @@ private fun AppPicker(
                 )
                 LazyColumn(Modifier.fillMaxWidth().height(360.dp).padding(top = 8.dp)) {
                     items(filtered) { (pkg, label) ->
-                        ListRow(title = label, subtitle = pkg, onClick = { onPick(pkg) })
+                        ListRow(title = label, subtitle = pkg, icon = pkg, onClick = { onPick(pkg) })
                     }
                 }
             }

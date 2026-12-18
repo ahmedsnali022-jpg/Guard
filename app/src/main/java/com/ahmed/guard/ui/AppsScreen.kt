@@ -374,6 +374,8 @@ fun ProtectScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        AppIcon(pkg)
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f).padding(end = 10.dp)) {
                             Text(
                                 name,

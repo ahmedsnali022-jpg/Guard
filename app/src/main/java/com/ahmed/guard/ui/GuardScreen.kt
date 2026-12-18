@@ -1343,6 +1343,7 @@ private fun AppPickerDialog(
                         ListRow(
                             title = name,
                             subtitle = pkg,
+                            icon = pkg,
                             onClick = { onToggle(pkg, !selected.contains(pkg)) },
                             trailing = {
                                 Checkbox(

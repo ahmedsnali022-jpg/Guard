@@ -73,6 +73,15 @@ object Store {
     fun protectedApps(ctx: Context): Set<String> =
         prefs(ctx).getStringSet(KEY_PROTECTED, null)?.toSet() ?: emptySet()
 
+    /** Drops packages that are no longer installed, so a count can never include one. */
+    fun pruneProtected(ctx: Context, installed: Set<String>) {
+        val current = protectedApps(ctx)
+        val kept = current.intersect(installed)
+        if (kept.size != current.size) {
+            prefs(ctx).edit().putStringSet(KEY_PROTECTED, HashSet(kept)).commit()
+        }
+    }
+
     fun protect(ctx: Context, pkg: String) = editSet(ctx, KEY_PROTECTED) { it.add(pkg) }
 
     fun unprotect(ctx: Context, pkg: String) = editSet(ctx, KEY_PROTECTED) { it.remove(pkg) }

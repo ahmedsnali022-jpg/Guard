@@ -255,10 +255,42 @@ fun PillSwitch(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) 
 
 /** One tappable list row: title, optional state line, optional trailing control. */
 @Composable
+/**
+ * An app's own icon, drawn at a fixed size so a row keeps its shape. A package with
+ * no icon gets a plain tile of the same size rather than a hole.
+ */
+@Composable
+fun AppIcon(pkg: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val bitmap = remember(pkg) {
+        runCatching {
+            val drawable = ctx.packageManager.getApplicationIcon(pkg)
+            val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 96
+            val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 96
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            drawable.setBounds(0, 0, w, h)
+            drawable.draw(canvas)
+            androidx.compose.ui.graphics.asImageBitmap(bmp)
+        }.getOrNull()
+    }
+    val shape = RoundedCornerShape(size / 5)
+    if (bitmap != null) {
+        androidx.compose.foundation.Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            modifier = Modifier.size(size).clip(shape),
+        )
+    } else {
+        Box(Modifier.size(size).clip(shape).background(Color(0xFF1B2733)))
+    }
+}
+
 fun ListRow(
     title: String,
     subtitle: String? = null,
     titleColor: Color = Color.White,
+    icon: String? = null,
     onClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
@@ -271,6 +303,10 @@ fun ListRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (icon != null) {
+                AppIcon(icon)
+                Spacer(Modifier.width(12.dp))
+            }
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
                     title,

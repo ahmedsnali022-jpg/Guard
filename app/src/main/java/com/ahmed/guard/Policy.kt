@@ -267,6 +267,12 @@ object Policy {
 
         // 8. Guard can never be uninstalled, and neither can the chosen apps.
         runCatching { dpm.setUninstallBlocked(admin, pkg, true) }.onFailure { fail("Uninstall", it) }
+        // A package that is gone is dropped, so a count of protected apps can never
+        // include one that is not on the phone.
+        val installed = runCatching {
+            ctx.packageManager.getInstalledApplications(0).map { it.packageName }.toSet()
+        }.getOrElse { emptySet() }
+        if (installed.isNotEmpty()) Store.pruneProtected(ctx, installed)
         for (protected in Store.protectedApps(ctx)) {
             runCatching { dpm.setUninstallBlocked(admin, protected, true) }.onFailure { fail(protected, it) }
         }
@@ -765,7 +771,8 @@ object Policy {
     fun uninstallSummary(ctx: Context): String {
         if (!isDeviceOwner(ctx)) return "not device owner"
         val all = Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL)
-        val protectedCount = Store.protectedApps(ctx).size
+        val installed = ctx.packageManager.getInstalledApplications(0).map { it.packageName }.toSet()
+        val protectedCount = Store.protectedApps(ctx).count { it in installed }
         return when {
             all && uninstallBlockedCount > 0 -> "every app ($uninstallBlockedCount walked)"
             all -> "every app"
