@@ -110,6 +110,17 @@ object Store {
         prefs(ctx).edit().putString(KEY_DNS_HOST, host).commit()
     }
 
+    // The DNS server the shield sends allowed lookups to. Empty means the network's own,
+    // which is what the app did before there was a field for it.
+    private const val KEY_UPSTREAM = "upstream_dns"
+
+    fun upstream(ctx: Context): String =
+        prefs(ctx).getString(KEY_UPSTREAM, "").orEmpty().trim()
+
+    fun setUpstream(ctx: Context, value: String) {
+        prefs(ctx).edit().putString(KEY_UPSTREAM, value.trim()).commit()
+    }
+
     // What Private DNS should be: off, automatic, or pinned to a host. Off is the
     // mode the filter needs, because a DoT host resolves before the tunnel sees it.
     const val DNS_MODE_OFF = "off"

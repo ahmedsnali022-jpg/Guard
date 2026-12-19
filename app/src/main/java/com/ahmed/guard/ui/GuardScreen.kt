@@ -77,7 +77,7 @@ class SwitchRow(
     val defaultOn: Boolean = true,
 )
 
-val NETWORK_KEYS = listOf(Store.VPN_LOCK, Store.DNS_LOCK)
+val NETWORK_KEYS = listOf(Store.VPN_LOCK, Store.DNS_LOCK, Store.DNS_FILTER)
 val INSTALL_KEYS = listOf(
     Store.BLOCK_SIDELOAD,
     Store.BLOCK_STORE_INSTALLS,
@@ -105,6 +105,7 @@ val SWITCHES = listOf(
     SwitchRow(Store.BLOCK_TETHERING, R.string.sw_block_tethering, null),
     SwitchRow(Store.BLOCK_APPS_CONTROL, R.string.sw_block_apps_control, R.string.sw_block_apps_control_desc),
     SwitchRow(Store.VPN_LOCKDOWN, R.string.sw_lockdown, R.string.sw_lockdown_desc, defaultOn = false),
+    SwitchRow(Store.DNS_FILTER, R.string.shield_switch, R.string.shield_switch_desc),
     SwitchRow(Store.FULL_TUNNEL, R.string.sw_full_tunnel, R.string.sw_full_tunnel_desc, defaultOn = false),
 )
 
@@ -120,6 +121,8 @@ data class GuardState(
     val vpn: String = "",
     val dns: String = "",
     val filterRunning: Boolean = false,
+    /** The DNS server the shield sends allowed lookups to; empty means the network's own. */
+    val upstream: String = "",
     /** Apps the DNS filter is told to ignore, as he chose them. */
     val filterSkip: Set<String> = emptySet(),
     /** The battery exemption, as the phone reports it. */
@@ -240,6 +243,15 @@ fun dnsWarning(mode: String, host: String, locked: Boolean): String? =
         null
     }
 
+/** The one line the shield row on the home screen carries. */
+fun shieldRowSub(state: GuardState): String = when {
+    state.filterRunning && state.upstream.isNotEmpty() -> "On, DNS ${state.upstream}"
+    state.filterRunning -> "On, the network's own DNS"
+    state.vpnCurrent == null -> "Off, nothing holds the VPN"
+    state.vpnCurrent != null -> "Off, ${state.vpnHolderLabel()} holds the VPN"
+    else -> "Off"
+}
+
 /** Installed apps that can hold the always-on VPN slot: Guard first, then every VpnService. */
 private fun vpnApps(ctx: Context): List<Pair<String, String>> {
     val found = ArrayList<Pair<String, String>>()
@@ -343,6 +355,7 @@ fun loadState(ctx: Context): GuardState {
         dns = Policy.dnsSummary(ctx),
         filterRunning = DnsVpnService.running,
         filterSkip = Store.filterSkip(ctx),
+        upstream = Store.upstream(ctx),
         batteryExempt = com.ahmed.guard.Power.exempt(ctx),
         phone = Policy.phoneState,
         error = Policy.lastError,
@@ -428,6 +441,8 @@ fun GuardScreen(
     onOpenRules: (Boolean) -> Unit,
     onToggleFilterSkip: (String) -> Unit = {},
     onOpenLog: () -> Unit,
+    onOpenShield: () -> Unit = {},
+    onOpenNetRules: () -> Unit = {},
     crash: String? = null,
     onCopyCrash: () -> Unit = {},
     onDismissCrash: () -> Unit = {},
@@ -505,6 +520,8 @@ fun GuardScreen(
                 onOpenRules = onOpenRules,
                 onToggleFilterSkip = onToggleFilterSkip,
                 onOpenLog = onOpenLog,
+                onOpenShield = onOpenShield,
+                onOpenNetRules = onOpenNetRules,
                 onSetVpnPackage = onSetVpnPackage,
                 onSetDnsHost = onSetDnsHost,
                 onSetDnsMode = onSetDnsMode,
@@ -549,6 +566,8 @@ private fun Content(
     onOpenRules: (Boolean) -> Unit,
     onToggleFilterSkip: (String) -> Unit = {},
     onOpenLog: () -> Unit,
+    onOpenShield: () -> Unit,
+    onOpenNetRules: () -> Unit,
     onSetVpnPackage: (String) -> String?,
     onSetDnsHost: (String) -> Unit,
     onSetDnsMode: (String) -> Unit,
@@ -577,14 +596,9 @@ private fun Content(
     var showUninstall by remember { mutableStateOf(false) }
     var showTransfer by remember { mutableStateOf(false) }
     var showBlocked by remember { mutableStateOf(false) }
-    var showVpn by remember { mutableStateOf(false) }
-    var vpnError by remember { mutableStateOf<String?>(null) }
-    var lockdownError by remember { mutableStateOf(false) }
     // Handing over or dropping device owner asks for the password every time.
     var pendingAction by remember { mutableStateOf("") }
     var showPasswordPrompt by remember { mutableStateOf(false) }
-    var showDns by remember { mutableStateOf(false) }
-    var showSkip by remember { mutableStateOf(false) }
 
     LazyColumn(modifier = modifier.fillMaxWidth()) {
         item {
@@ -689,124 +703,29 @@ private fun Content(
             )
         }
 
-        item { SectionLabel(stringResource(R.string.section_network)) }
-        items(SWITCHES.filter { it.key in NETWORK_KEYS }) { row ->
-            SwitchCard(row, state, editable, onToggle)
+        item { SectionLabel(stringResource(R.string.section_shield)) }
+        item {
+            ActionRow(
+                label = stringResource(R.string.shield_title),
+                sub = shieldRowSub(state),
+                info = stringResource(R.string.shield_hint),
+                action = stringResource(R.string.open),
+                enabled = true,
+                onClick = onOpenShield,
+            )
         }
         item {
             ActionRow(
-                label = stringResource(R.string.vpn_app_title),
+                label = stringResource(R.string.net_rules_title),
                 sub = vpnChoiceLabel(state),
-                info = stringResource(R.string.vpn_app_hint),
-                action = stringResource(R.string.change),
-                enabled = editable,
-                onClick = { vpnError = null; showVpn = true },
+                info = stringResource(R.string.net_rules_hint),
+                action = stringResource(R.string.open),
+                enabled = true,
+                onClick = onOpenNetRules,
             )
         }
-        item {
-            // Lockdown sits under the VPN row, and cannot be turned on with no app chosen.
-            SwitchCard(
-                row = SWITCHES.first { it.key == Store.VPN_LOCKDOWN },
-                state = state,
-                editable = editable,
-                onToggle = { key, value ->
-                    if (value && state.vpnPackage.isBlank()) {
-                        lockdownError = true
-                    } else {
-                        lockdownError = false
-                        onToggle(key, value)
-                    }
-                },
-            )
-        }
-        if (lockdownError) {
-            item {
-                Text(
-                    stringResource(R.string.lockdown_needs_app),
-                    color = Danger,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-            }
-        }
-        item {
-            // Off by default. With it on, every packet goes through the tunnel, which is
-            // the only state in which Lockdown cannot cost him his internet.
-            SwitchCard(
-                row = SWITCHES.first { it.key == Store.FULL_TUNNEL },
-                state = state,
-                editable = editable,
-                onToggle = onToggle,
-            )
-        }
-        if (state.values[Store.FULL_TUNNEL] == true) {
-            item {
-                Text(
-                    stringResource(R.string.full_tunnel_note),
-                    color = Good,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-            }
-        }
-        state.tunnelNotice?.let { note ->
-            item {
-                Text(
-                    note,
-                    color = Danger,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-            }
-        }
-        item {
-            // The one line about filtering, and it has to name the real cause: the slot
-            // can be empty, held by another app, or held by Guard with its filter down.
-            val line = when {
-                state.filterRunning -> stringResource(R.string.vpn_filter_running)
-                state.vpnCurrent == null -> stringResource(R.string.vpn_filter_no_slot)
-                state.vpnCurrent != ctx.packageName ->
-                    stringResource(R.string.vpn_filter_other_app, state.vpnHolderLabel())
-                else -> stringResource(R.string.vpn_filter_down)
-            }
-            Text(
-                line,
-                color = if (state.filterRunning) Good else Danger,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-        }
-        item {
-            ActionRow(
-                label = stringResource(R.string.dns_title),
-                sub = dnsChoiceLabel(state),
-                info = stringResource(R.string.dns_hint),
-                action = stringResource(R.string.change),
-                enabled = editable,
-                onClick = { showDns = true },
-            )
-        }
-        state.dnsNotice?.let { note ->
-            item {
-                Text(
-                    note,
-                    color = Danger,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-            }
-        }
-        item {
-            ActionRow(
-                label = stringResource(R.string.skip_title),
-                sub = if (state.filterSkip.isEmpty()) stringResource(R.string.skip_none)
-                else stringResource(R.string.skip_count, state.filterSkip.size),
-                info = stringResource(R.string.skip_hint),
-                action = stringResource(R.string.change),
-                enabled = editable,
-                onClick = { showSkip = true },
-            )
-        }
+
+        item { SectionLabel(stringResource(R.string.section_blocking)) }
         item {
             ActionRow(
                 label = stringResource(R.string.rules_global_title),
@@ -1020,76 +939,6 @@ private fun Content(
         )
     }
 
-    if (showVpn) {
-        VpnPickerDialog(
-            apps = state.vpnApps,
-            choice = state.vpnChoice,
-            error = vpnError,
-            onPick = { pkg ->
-                val problem = onSetVpnPackage(pkg)
-                vpnError = problem
-                if (problem == null) showVpn = false else onRefresh()
-            },
-            onLockOnly = {
-                vpnError = null
-                onVpnLockOnly()
-                showVpn = false
-            },
-            onOff = {
-                vpnError = null
-                onVpnOff()
-                showVpn = false
-            },
-            onDismiss = { showVpn = false; vpnError = null },
-        )
-    }
-
-    if (showSkip) {
-        SkipAppsDialog(
-            apps = state.installedApps,
-            skipped = state.filterSkip,
-            onToggle = { pkg -> onToggleFilterSkip(pkg) },
-            onDismiss = { showSkip = false },
-        )
-    }
-
-    if (showDns) {
-        DnsDialog(
-            // Off and Automatic mean no host is in use, so the field starts empty.
-            current = if (state.dnsModeChoice == Store.DNS_MODE_OFF ||
-                state.dnsModeChoice == Store.DNS_MODE_AUTO
-            ) {
-                ""
-            } else {
-                state.dnsLiveHost.ifBlank { state.dnsHost }
-            },
-            mode = state.dnsMode,
-            liveHost = state.dnsLiveHost,
-            policyLocked = state.dnsLocked,
-            policyLockOurs = state.dnsLockOnly,
-            appliedLockOnly = state.dnsLockOnly,
-            appliedMode = state.dnsModeChoice,
-            editable = editable,
-            onSet = {
-                onSetDnsHost(it)
-                showDns = false
-            },
-            onSetMode = {
-                onSetDnsMode(it)
-                showDns = false
-            },
-            onLockOnly = {
-                onDnsLockOnly()
-                showDns = false
-            },
-            onOff = {
-                onToggle(Store.DNS_LOCK, false)
-                showDns = false
-            },
-            onDismiss = { showDns = false },
-        )
-    }
-
     if (showPasswordPrompt) {
         PasswordPromptDialog(
             onDismiss = { showPasswordPrompt = false },
@@ -1122,7 +971,7 @@ private fun Content(
 }
 
 @Composable
-private fun SwitchCard(
+internal fun SwitchCard(
     row: SwitchRow,
     state: GuardState,
     editable: Boolean,
@@ -1156,6 +1005,12 @@ private fun SwitchCard(
                     stringResource(R.string.lockdown_warning) to Accent
                 } else if (row.key == Store.VPN_LOCKDOWN && value && enforced != Policy.Enforced.YES) {
                     stringResource(R.string.lockdown_off_notice) to TextDim
+                } else if (row.key == Store.DNS_FILTER) {
+                    // The shield says whether it is running, not whether a policy enforces it.
+                    if (value) stringResource(R.string.shield_running) to Good
+                    else stringResource(R.string.shield_not_running) to TextDim
+                } else if (row.key == Store.VPN_LOCK && enforced == Policy.Enforced.YES) {
+                    stringResource(R.string.shield_locked) to Good
                 } else when (enforced) {
                     Policy.Enforced.YES -> stringResource(R.string.enforced) to Good
                     Policy.Enforced.NOT_GUARDS -> stringResource(R.string.enforced_elsewhere) to Accent
@@ -1595,7 +1450,7 @@ private fun BlockedAppsCard(
 
 /** The one thing he should see first: protected or not, and why. */
 @Composable
-private fun ActionRow(
+internal fun ActionRow(
     label: String,
     sub: String? = null,
     info: String? = null,
@@ -1840,7 +1695,7 @@ private fun SkipAppsDialog(
 }
 
 @Composable
-private fun VpnPickerDialog(
+internal fun VpnPickerDialog(
     apps: List<Pair<String, String>>,
     choice: String,
     error: String?,
@@ -1906,7 +1761,7 @@ private fun VpnPickerDialog(
 
 /** One row of the VPN picker: marked, or plainly not, from the single choice value. */
 @Composable
-private fun PickerRow(
+internal fun PickerRow(
     title: String,
     subtitle: String,
     chosen: Boolean,
@@ -1928,7 +1783,7 @@ private fun PickerRow(
 }
 
 @Composable
-private fun DnsDialog(
+internal fun DnsDialog(
     current: String,
     mode: String,
     liveHost: String,

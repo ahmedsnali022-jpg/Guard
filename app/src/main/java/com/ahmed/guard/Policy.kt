@@ -42,6 +42,10 @@ object Policy {
     @Volatile
     var uninstallBlockedCount: Int = 0
 
+    /** Set when the DNS server he chose did not answer and the network's own was used. */
+    @Volatile
+    var upstreamNotice: String? = null
+
     /** What the full tunnel did on its last attempt, shown on the DNS screen. */
     @Volatile
     var tunnelNotice: String? = null

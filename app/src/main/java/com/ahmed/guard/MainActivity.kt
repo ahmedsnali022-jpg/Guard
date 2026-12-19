@@ -23,7 +23,9 @@ import com.ahmed.guard.ui.GuardTheme
 import com.ahmed.guard.ui.LogEntryView
 import com.ahmed.guard.ui.LogScreen
 import com.ahmed.guard.ui.PerAppRulesScreen
+import com.ahmed.guard.ui.NetworkRulesScreen
 import com.ahmed.guard.ui.RulesScreen
+import com.ahmed.guard.ui.ShieldScreen
 import com.ahmed.guard.ui.loadState
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -35,7 +37,7 @@ object Session {
     var unlocked by mutableStateOf(false)
 }
 
-private enum class Screen { HOME, APPS, PROTECT, RULES, RULES_APP, LOG }
+private enum class Screen { HOME, SHIELD, NETRULES, APPS, PROTECT, RULES, RULES_APP, LOG }
 
 class MainActivity : ComponentActivity() {
 
@@ -138,6 +140,11 @@ class MainActivity : ComponentActivity() {
                         },
                         onToggle = { key, value ->
                             if (canEdit()) {
+                                // The shield runs as the VPN, and its lock belongs to it:
+                                // both mean this app is the one in the always-on slot.
+                                if ((key == Store.DNS_FILTER || key == Store.VPN_LOCK) && value) {
+                                    claimSlot()
+                                }
                                 Store.setBool(this, key, value)
                                 Policy.apply(this)
                                 if (key == Store.DNS_FILTER) {
@@ -263,6 +270,8 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onOpenLog = { screen = Screen.LOG },
+                        onOpenShield = { screen = Screen.SHIELD },
+                        onOpenNetRules = { screen = Screen.NETRULES },
                         onSetVpnPackage = { pkg ->
                             when {
                                 !canEdit() -> "Locked. Unlock Device owner to change this."
@@ -414,6 +423,123 @@ class MainActivity : ComponentActivity() {
                             CrashLog.clear(this)
                             crashText = null
                         },
+                    )
+
+                    Screen.SHIELD -> ShieldScreen(
+                        state = state,
+                        editable = canEdit(),
+                        onToggle = { key, value ->
+                            if (canEdit()) {
+                                if ((key == Store.DNS_FILTER || key == Store.VPN_LOCK) && value) {
+                                    claimSlot()
+                                }
+                                Store.setBool(this, key, value)
+                                Policy.apply(this)
+                                if (key == Store.DNS_FILTER) {
+                                    if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
+                                }
+                                reload()
+                            }
+                        },
+                        onSetUpstream = { value ->
+                            if (canEdit()) {
+                                Store.setUpstream(this, value)
+                                Policy.upstreamNotice = null
+                                reload()
+                            }
+                        },
+                        onToggleSkip = { pkg ->
+                            if (canEdit()) {
+                                Store.toggleFilterSkip(this, pkg)
+                                // The per-app list is fixed when the tunnel is made, so the
+                                // filter is rebuilt with the new list at once.
+                                runCatching {
+                                    startService(
+                                        android.content.Intent(this, DnsVpnService::class.java)
+                                            .setAction(DnsVpnService.ACTION_RESTART)
+                                    )
+                                }
+                                reload()
+                            }
+                        },
+                        onOpenNetworkRules = { screen = Screen.NETRULES },
+                        onBack = { screen = Screen.HOME },
+                    )
+
+                    Screen.NETRULES -> NetworkRulesScreen(
+                        state = state,
+                        editable = canEdit(),
+                        onToggle = { key, value ->
+                            if (canEdit()) {
+                                Store.setBool(this, key, value)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onSetVpnPackage = { pkg ->
+                            when {
+                                !canEdit() -> "Locked. Unlock Device owner to change this."
+                                pkg.isBlank() -> "No app was chosen."
+                                else -> {
+                                    Store.setVpnLockOnly(this, false)
+                                    Store.setVpnPackage(this, pkg)
+                                    val problem = Policy.setVpnTarget(this, pkg)
+                                    if (problem == null) {
+                                        if (pkg == packageName) GuardApp.startFilter(this)
+                                        else GuardApp.stopFilter(this)
+                                    }
+                                    Policy.apply(this)
+                                    reload()
+                                    problem
+                                }
+                            }
+                        },
+                        onVpnLockOnly = {
+                            if (canEdit()) {
+                                Store.setVpnLockOnly(this, true)
+                                Store.setBool(this, Store.VPN_LOCK, true)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onVpnOff = {
+                            if (canEdit()) {
+                                Store.setBool(this, Store.VPN_LOCK, false)
+                                Store.setVpnLockOnly(this, false)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onSetDnsHost = { host ->
+                            if (canEdit()) {
+                                Store.setDnsLockOnly(this, false)
+                                Store.setDnsMode(this, Store.DNS_MODE_HOST)
+                                if (Rules.all(this).isNotEmpty() || Store.domains(this).isNotEmpty()) {
+                                    toast("A DoT host answers before the tunnel, so your rules will stop working.")
+                                }
+                                val clean = Store.normalizeHost(host)
+                                Store.setDnsHost(this, clean ?: host.trim().lowercase())
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onSetDnsMode = { mode ->
+                            if (canEdit()) {
+                                Store.setDnsLockOnly(this, false)
+                                Store.setDnsMode(this, mode)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onDnsLockOnly = {
+                            if (canEdit()) {
+                                Store.setDnsLockOnly(this, true)
+                                Store.setBool(this, Store.DNS_LOCK, true)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onBack = { screen = Screen.HOME },
                     )
 
                     Screen.APPS -> AppsScreen(
@@ -655,6 +781,20 @@ class MainActivity : ComponentActivity() {
             Session.unlocked = false
         }
         super.onStop()
+    }
+
+    /**
+     * Puts this app in the always-on VPN slot, which is what "runs as the VPN" means. It is
+     * the one owner of the slot: whatever else was there is replaced, deliberately, by the
+     * shield's own switch or its lock.
+     */
+    private fun claimSlot() {
+        if (!Policy.isDeviceOwner(this)) return
+        Store.setVpnLockOnly(this, false)
+        if (Store.vpnPackage(this) != packageName) {
+            Store.setVpnPackage(this, packageName)
+            Policy.setVpnTarget(this, packageName)
+        }
     }
 
     private fun reload() {
