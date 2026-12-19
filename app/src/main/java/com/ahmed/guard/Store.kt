@@ -434,6 +434,9 @@ object Store {
         prefs(ctx).edit().putLong(KEY_TRANSFER_READY, at).commit()
     }
 
+    /** Off by default: the full tunnel is a test until it has been seen working. */
+    const val FULL_TUNNEL = "full_tunnel"
+
     private const val KEY_FILTER_SKIP = "filter_skip"
 
     /** Apps the DNS filter does not see at all. Empty by default: he decides. */

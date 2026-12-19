@@ -49,6 +49,10 @@ class DnsVpnService : VpnService() {
     @Volatile
     private var active = false
 
+    /** Set when the forwarder could not come up: this run of the filter stays DNS-only. */
+    @Volatile
+    private var fallbackToDns = false
+
     @Volatile
     private var rules: RuleSet = RuleSet.EMPTY
 
@@ -67,7 +71,10 @@ class DnsVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_RESTART) {
-            // The per-app list is fixed when the tunnel is established, so a change to it
+            // The per-app list and the mode are fixed when the tunnel is established, so a
+            // change to either needs a fresh connection, and a restart is also a fresh
+            // attempt at the full tunnel when he has just asked for it.
+            fallbackToDns = false
             // needs a fresh connection.
             shutdown()
             startTunnel()
@@ -132,14 +139,17 @@ class DnsVpnService : VpnService() {
             reload()
             Store.prefs(this).registerOnSharedPreferenceChangeListener(prefListener)
 
+            val full = Store.bool(this, Store.FULL_TUNNEL, false) && !fallbackToDns
             val builder = Builder()
                 .setSession("Device owner")
                 .addAddress(VPN_ADDRESS, 32)
                 .addDnsServer(VPN_DNS)
-                .addRoute(VPN_DNS, 32)
                 .setMtu(MTU)
                 .setBlocking(false)
                 .setMetered(false)
+            // DNS-only carries just our resolver; the full tunnel carries every packet and
+            // the forwarder moves the rest, which is what makes Lockdown safe to offer.
+            if (full) builder.addRoute("0.0.0.0", 0) else builder.addRoute(VPN_DNS, 32)
             // Guard's own lookups go past the tunnel, straight to the real resolvers.
             try {
                 builder.addDisallowedApplication(packageName)
@@ -172,13 +182,30 @@ class DnsVpnService : VpnService() {
             // The 15 MB table is copied out of assets on first run and mapped: done off
             // this thread so a query is never held up by it, and idempotent afterwards.
             Thread { BigList.load(this) }.start()
+            if (full) {
+                // Transactional: the forwarder either comes up, or the tunnel is thrown
+                // away and rebuilt as the DNS-only one. His internet never depends on the
+                // forwarder being correct.
+                val up = runCatching { FullTunnel.start(this, pfd.fd) }.getOrDefault(false)
+                if (!up) {
+                    Policy.tunnelNotice =
+                        "Full tunnel failed to start (${FullTunnel.state}). The DNS-only filter is running."
+                    fallbackToDns = true
+                    shutdown()
+                    startTunnel()
+                    return
+                }
+                Policy.tunnelNotice = null
+            } else {
+                worker = Thread({ readLoop(pfd) }, "guard-dns").also { it.start() }
+            }
             startTicker()
-            worker = Thread({ readLoop(pfd) }, "guard-dns").also { it.start() }
         }
     }
 
     private fun shutdown() {
         synchronized(lock) {
+            runCatching { FullTunnel.stop() }
             active = false
             running = false
             ticker?.interrupt()
@@ -233,6 +260,63 @@ class DnsVpnService : VpnService() {
         val packages = if (uid > 0) Attribution.packagesFor(this, uid) else emptyList()
         val app = if (uid > 0) Attribution.label(this, uid) else "system"
         val verdict = rules.verdict(q.name, packages)
+        return Decision(verdict.action, verdict.layer, verdict.pattern, app)
+    }
+
+    /**
+     * DNS in, DNS out. Shared by the tunnel reader (DNS-only mode) and the loopback
+     * responder (full-tunnel mode, where the forwarder owns the tun and hands DNS to us
+     * through mapdns), so the two can never answer differently.
+     */
+    fun answerBytes(dnsIn: ByteArray, name: String, type: Int, app: String, packages: List<String>): ByteArray? {
+        val decision = decideFor(name, packages, app)
+        val blocked = decision.action == Action.BLOCK
+        if (blocked) {
+            RequestLog.blockedTotal.incrementAndGet()
+            RequestLog.add(
+                LogEntry(
+                    time = System.currentTimeMillis(),
+                    host = name,
+                    app = decision.app,
+                    layer = decision.layer,
+                    pattern = decision.pattern,
+                )
+            )
+        } else {
+            RequestLog.allowedTotal.incrementAndGet()
+        }
+        RequestLog.sawQuery(name, System.currentTimeMillis())
+
+        val safeHost = if (blocked) null else SafeSearch.target(name)
+        val safeAnswer: ByteArray? = if (safeHost != null) {
+            val safeQuery = DnsPacket.queryFor(dnsIn.copyOfRange(0, 2), safeHost, type)
+            val rdata = upstream.resolve(this, safeQuery)?.let { DnsPacket.firstRdata(it, type) }
+            rdata?.let { DnsPacket.rewrite(dnsIn, type, it, 60) }
+        } else {
+            null
+        }
+        if (!blocked) {
+            RequestLog.add(
+                LogEntry(
+                    time = System.currentTimeMillis(),
+                    host = name,
+                    app = decision.app,
+                    layer = if (safeAnswer != null) "safe search" else "allowed",
+                    pattern = safeHost ?: decision.layer,
+                )
+            )
+        }
+
+        return when {
+            safeAnswer != null -> safeAnswer
+            blocked -> DnsPacket.nxdomain(dnsIn)
+            else -> upstream.resolve(this, dnsIn)?.let { DnsPacket.clampTtl(it, 300) }
+        }
+    }
+
+    /** The verdict for one name, with the app it came from when that is known. */
+    private fun decideFor(name: String, packages: List<String>, app: String): Decision {
+        val verdict = rules.verdict(name, packages)
         return Decision(verdict.action, verdict.layer, verdict.pattern, app)
     }
 

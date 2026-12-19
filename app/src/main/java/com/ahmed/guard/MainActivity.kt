@@ -143,6 +143,22 @@ class MainActivity : ComponentActivity() {
                                 if (key == Store.DNS_FILTER) {
                                     if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
                                 }
+                                if (key == Store.FULL_TUNNEL) {
+                                    // The mode is fixed when the tunnel is made, so it is
+                                    // rebuilt at once; turning it off must never wait.
+                                    if (value) {
+                                        if (!Store.bool(this, Store.DNS_FILTER, true)) {
+                                            Store.setBool(this, Store.DNS_FILTER, true)
+                                        }
+                                        GuardApp.startFilter(this)
+                                    }
+                                    runCatching {
+                                        startService(
+                                            android.content.Intent(this, DnsVpnService::class.java)
+                                                .setAction(DnsVpnService.ACTION_RESTART)
+                                        )
+                                    }
+                                }
                                 reload()
                             }
                         },

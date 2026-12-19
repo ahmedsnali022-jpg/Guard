@@ -42,6 +42,10 @@ object Policy {
     @Volatile
     var uninstallBlockedCount: Int = 0
 
+    /** What the full tunnel did on its last attempt, shown on the DNS screen. */
+    @Volatile
+    var tunnelNotice: String? = null
+
     /** Why the watchdog service could not run, if it could not. */
     @Volatile
     var watchError: String? = null

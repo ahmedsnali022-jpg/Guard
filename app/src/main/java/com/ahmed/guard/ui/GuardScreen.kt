@@ -105,6 +105,7 @@ val SWITCHES = listOf(
     SwitchRow(Store.BLOCK_TETHERING, R.string.sw_block_tethering, null),
     SwitchRow(Store.BLOCK_APPS_CONTROL, R.string.sw_block_apps_control, R.string.sw_block_apps_control_desc),
     SwitchRow(Store.VPN_LOCKDOWN, R.string.sw_lockdown, R.string.sw_lockdown_desc, defaultOn = false),
+    SwitchRow(Store.FULL_TUNNEL, R.string.sw_full_tunnel, R.string.sw_full_tunnel_desc, defaultOn = false),
 )
 
 data class GuardState(
@@ -156,6 +157,8 @@ data class GuardState(
     val dnsModeChoice: String = "host",
     /** The last refused Private DNS write, in one line. */
     val dnsNotice: String? = null,
+    /** What the full tunnel did on its last attempt, if it did anything worth telling. */
+    val tunnelNotice: String? = null,
     val blockedApps: Set<String> = emptySet(),
     val hideBlocked: Boolean = false,
     val autoBlocked: List<Triple<String, Long, String>> = emptyList(),
@@ -364,6 +367,7 @@ fun loadState(ctx: Context): GuardState {
         dnsLockOnly = Store.dnsLockOnly(ctx),
         dnsModeChoice = Store.dnsMode(ctx),
         dnsNotice = Policy.dnsNotice,
+        tunnelNotice = Policy.tunnelNotice,
         blockedApps = Store.blockedApps(ctx),
         hideBlocked = Store.bool(ctx, Store.HIDE_BLOCKED, false),
         autoBlocked = Store.autoBlocked(ctx),
@@ -726,6 +730,36 @@ private fun Content(
             }
         }
         item {
+            // Off by default. With it on, every packet goes through the tunnel, which is
+            // the only state in which Lockdown cannot cost him his internet.
+            SwitchCard(
+                row = SWITCHES.first { it.key == Store.FULL_TUNNEL },
+                state = state,
+                editable = editable,
+                onToggle = onToggle,
+            )
+        }
+        if (state.values[Store.FULL_TUNNEL] == true) {
+            item {
+                Text(
+                    stringResource(R.string.full_tunnel_note),
+                    color = Good,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+        }
+        state.tunnelNotice?.let { note ->
+            item {
+                Text(
+                    note,
+                    color = Danger,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+        }
+        item {
             // The one line about filtering, and it has to name the real cause: the slot
             // can be empty, held by another app, or held by Guard with its filter down.
             val line = when {
@@ -804,7 +838,8 @@ private fun Content(
         item { SectionLabel(stringResource(R.string.section_device)) }
         items(
             SWITCHES.filter {
-                it.key !in NETWORK_KEYS && it.key !in INSTALL_KEYS && it.key != Store.VPN_LOCKDOWN
+                it.key !in NETWORK_KEYS && it.key !in INSTALL_KEYS &&
+                    it.key != Store.VPN_LOCKDOWN && it.key != Store.FULL_TUNNEL
             },
         ) { row ->
             SwitchCard(row, state, editable, onToggle)

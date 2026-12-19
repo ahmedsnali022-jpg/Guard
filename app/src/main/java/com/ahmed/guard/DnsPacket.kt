@@ -82,6 +82,12 @@ object DnsPacket {
     }
 
     /** Index direkt hinter der ersten Frage (Name, Typ, Klasse). */
+    /** The query type of the first question, or A when it cannot be read. */
+    fun questionType(dns: ByteArray): Int {
+        val end = questionEnd(dns) ?: return 1
+        return u16(dns, end - 4)
+    }
+
     /** The rdata of the first answer record of this type, or null. */
     fun firstRdata(dns: ByteArray, type: Int): ByteArray? {
         val start = questionEnd(dns) ?: return null
