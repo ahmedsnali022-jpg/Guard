@@ -75,7 +75,6 @@ class DnsVpnService : VpnService() {
             // change to either needs a fresh connection, and a restart is also a fresh
             // attempt at the full tunnel when he has just asked for it.
             fallbackToDns = false
-            // needs a fresh connection.
             shutdown()
             startTunnel()
             return START_STICKY
@@ -197,6 +196,9 @@ class DnsVpnService : VpnService() {
                 }
                 Policy.tunnelNotice = null
             } else {
+                // Only a plain DNS-only start clears the line: the rebuild after a failed
+                // attempt runs through here too, and must keep the reason on screen.
+                if (!fallbackToDns) Policy.tunnelNotice = null
                 worker = Thread({ readLoop(pfd) }, "guard-dns").also { it.start() }
             }
             startTicker()
