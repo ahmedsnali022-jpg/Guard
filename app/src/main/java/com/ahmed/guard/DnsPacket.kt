@@ -79,6 +79,44 @@ object DnsPacket {
     }
 
     /** Index direkt hinter der ersten Frage (Name, Typ, Klasse). */
+    /**
+     * Caps every answer TTL. A name that resolved before it was on the list, or before
+     * the filter took the slot, otherwise keeps working for the TTL the upstream chose,
+     * which can be hours. The cap is what makes "blocked now" mean blocked now.
+     */
+    fun clampTtl(dns: ByteArray, maxTtl: Int): ByteArray {
+        val start = questionEnd(dns) ?: return dns
+        val answers = u16(dns, 6)
+        if (answers == 0) return dns
+        val out = dns.copyOf()
+        var i = start
+        var n = 0
+        while (n < answers) {
+            while (true) {
+                if (i >= out.size) return dns
+                val len = out[i].toInt() and 0xFF
+                if (len == 0) { i += 1; break }
+                if ((len and 0xC0) == 0xC0) { i += 2; break }
+                i += 1 + len
+            }
+            if (i + 10 > out.size) return dns
+            val ttl = ((out[i + 4].toInt() and 0xFF) shl 24) or
+                ((out[i + 5].toInt() and 0xFF) shl 16) or
+                ((out[i + 6].toInt() and 0xFF) shl 8) or
+                (out[i + 7].toInt() and 0xFF)
+            if (ttl > maxTtl) {
+                out[i + 4] = ((maxTtl ushr 24) and 0xFF).toByte()
+                out[i + 5] = ((maxTtl ushr 16) and 0xFF).toByte()
+                out[i + 6] = ((maxTtl ushr 8) and 0xFF).toByte()
+                out[i + 7] = (maxTtl and 0xFF).toByte()
+            }
+            val rdlen = u16(out, i + 8)
+            i += 10 + rdlen
+            n++
+        }
+        return out
+    }
+
     private fun questionEnd(dns: ByteArray): Int? {
         if (dns.size < 12) return null
         var i = 12

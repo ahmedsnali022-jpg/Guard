@@ -25,6 +25,20 @@ object RequestLog {
     val blockedTotal = java.util.concurrent.atomic.AtomicLong(0)
     val allowedTotal = java.util.concurrent.atomic.AtomicLong(0)
 
+    /** Proof the filter is seeing the phone's lookups at all, and the last one it saw. */
+    @Volatile
+    var lastHost: String = ""
+        private set
+
+    @Volatile
+    var lastAt: Long = 0L
+        private set
+
+    fun sawQuery(host: String, at: Long) {
+        lastHost = host
+        lastAt = at
+    }
+
     fun add(entry: LogEntry) {
         synchronized(entries) {
             entries.addFirst(entry)

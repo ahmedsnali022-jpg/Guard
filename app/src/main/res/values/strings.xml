@@ -250,6 +250,9 @@
     <string name="onphone_value">%1$d restrictions · checked %2$s</string>
     <string name="lockdown_warning">on: cuts the rest of the internet when the filter stops</string>
     <string name="lockdown_off_notice">not set: this filter carries DNS only</string>
+    <string name="status_seen">DNS seen by Guard</string>
+    <string name="seen_value">%1$d blocked, %2$d allowed, last %3$s at %4$s</string>
+    <string name="info_seen">Every lookup the filter answered, blocked and allowed, with the last name it saw. Zero here while he browses means the phone\'s lookups are not reaching Guard at all, which is a different fault from a name that is missing from the list.</string>
     <string name="status_admin_service">Held by Android</string>
     <string name="admin_bound">bound</string>
     <string name="admin_unbound">not bound</string>

@@ -234,9 +234,27 @@ class DnsVpnService : VpnService() {
             )
         } else {
             RequestLog.allowedTotal.incrementAndGet()
+            // Allowed queries are recorded too. A log that only shows blocks proves
+            // nothing on the day nothing blocks, which is exactly the day it is read.
+            RequestLog.add(
+                LogEntry(
+                    time = System.currentTimeMillis(),
+                    host = q.name,
+                    app = decision.app,
+                    layer = "allowed",
+                    pattern = decision.layer,
+                )
+            )
         }
-        val dns: ByteArray =
-            (if (blocked) DnsPacket.nxdomain(q.dns) else upstream.resolve(this, q.dns)) ?: return
+        RequestLog.sawQuery(q.name, System.currentTimeMillis())
+        val dns: ByteArray = if (blocked) {
+            DnsPacket.nxdomain(q.dns) ?: return
+        } else {
+            val answer = upstream.resolve(this, q.dns) ?: return
+            // A short TTL, so a name that lands on the list later is not served from a
+            // cache that was filled before it did.
+            DnsPacket.clampTtl(answer, 300)
+        }
 
         val payload: ByteArray =
             if (dns.size <= MTU - 28) dns else (DnsPacket.truncated(q.dns) ?: return)

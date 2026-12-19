@@ -1642,6 +1642,24 @@ private fun StatusBlock(state: GuardState) {
             },
             info = stringResource(R.string.info_background),
         )
+        val seenAt = com.ahmed.guard.RequestLog.lastAt
+        val seenClock = if (seenAt > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(seenAt)) else "-"
+        StatusRow(
+            label = stringResource(R.string.status_seen),
+            value = stringResource(
+                R.string.seen_value,
+                com.ahmed.guard.RequestLog.blockedTotal.get(),
+                com.ahmed.guard.RequestLog.allowedTotal.get(),
+                com.ahmed.guard.RequestLog.lastHost.ifBlank { "-" },
+                seenClock,
+            ),
+            info = stringResource(R.string.info_seen),
+            valueColor = if (com.ahmed.guard.RequestLog.allowedTotal.get() + com.ahmed.guard.RequestLog.blockedTotal.get() > 0) Good else Danger,
+        )
+        if (state.dnsMode == "hostname") {
+            StatusNote(stringResource(R.string.dns_bypass_warning, state.dnsLiveHost.ifBlank { "?" }))
+        }
         StatusRow(
             label = stringResource(R.string.status_admin_service),
             value = if (com.ahmed.guard.GuardAdminService.bound) stringResource(R.string.admin_bound)
