@@ -91,6 +91,18 @@ fun ShieldScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
+            // Private DNS off is a hole on its own: with the shield down, nothing on the
+            // phone resolves through a filter. Said in one line, never changed silently.
+            if (state.dnsMode == "off" && !running) {
+                item {
+                    Text(
+                        stringResource(R.string.private_dns_off_warn),
+                        color = Danger,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                }
+            }
             item {
                 ActionRow(
                     label = stringResource(R.string.shield_dns_row),
