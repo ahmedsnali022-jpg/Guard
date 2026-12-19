@@ -67,6 +67,14 @@ fun ShieldScreen(
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         ScreenHeader(stringResource(R.string.shield_screen_title), onBack)
         LazyColumn(Modifier.fillMaxWidth()) {
+            item {
+                SwitchCard(
+                    row = SWITCHES.first { it.key == Store.DNS_FILTER },
+                    state = state,
+                    editable = editable,
+                    onToggle = onToggle,
+                )
+            }
             // One line of feedback: is it running, and if not, what is in the way.
             item {
                 val line = when {
@@ -272,11 +280,30 @@ fun NetworkScreen(
     onToggle: (String, Boolean) -> Unit,
     onLockDnsOnly: () -> Unit,
     onLockVpnOnly: () -> Unit,
+    onSetLocks: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         ScreenHeader(stringResource(R.string.net_title), onBack)
         LazyColumn(Modifier.fillMaxWidth()) {
+            item {
+                val both = state.values[Store.DNS_LOCK] == true && state.values[Store.VPN_LOCK] == true
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.net_locks), color = Color.White, fontSize = 18.sp)
+                        Text(
+                            stringResource(if (both) R.string.net_locks_both else R.string.net_locks_some),
+                            color = TextDim,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    PillSwitch(checked = both, enabled = editable, onChange = onSetLocks)
+                }
+                FlatDivider()
+            }
             item {
                 SwitchCard(
                     row = SwitchRow(

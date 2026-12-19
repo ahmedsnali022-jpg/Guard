@@ -735,6 +735,7 @@ object Policy {
     private val GATED_OFF = setOf(
         Store.ENABLED,
         Store.DNS_FILTER,
+        Store.RULES_ACTIVE,
         Store.VPN_LOCK,
         Store.DNS_LOCK,
         Store.VPN_LOCKDOWN,

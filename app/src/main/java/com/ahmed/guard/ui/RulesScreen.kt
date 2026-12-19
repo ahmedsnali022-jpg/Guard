@@ -65,8 +65,13 @@ fun RulesScreen(
     onDelete: (Rule) -> Unit,
     onImport: (Action) -> Unit,
     onSwitchDnsOff: () -> Unit,
+    rulesActive: Boolean = true,
+    onToggleRulesActive: (Boolean) -> Unit = {},
+    excluded: Set<String> = emptySet(),
+    onToggleExcluded: (String) -> Unit = {},
 ) {
     var showAdd by remember { mutableStateOf(false) }
+    var pickingExcluded by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
@@ -99,6 +104,30 @@ fun RulesScreen(
             }
 
             if (global) {
+                // The rule layer's own switch, at the top of its section.
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.rules_active),
+                                color = Color.White,
+                                fontSize = 18.sp,
+                            )
+                            Text(
+                                stringResource(
+                                    if (rulesActive) R.string.rules_active_on else R.string.rules_active_off
+                                ),
+                                color = if (rulesActive) Good else TextDim,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        PillSwitch(checked = rulesActive, enabled = editable, onChange = onToggleRulesActive)
+                    }
+                    FlatDivider()
+                }
                 // The one thing he will ask about, said once and in his order.
                 item {
                     Text(
@@ -195,6 +224,53 @@ fun RulesScreen(
 
             if (global) {
                 items(rules) { rule -> RuleRow(rule, editable, onDelete) }
+
+                item { SectionLabel(stringResource(R.string.rules_excluded)) }
+                item {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                        Text(
+                            stringResource(R.string.rules_excluded_note),
+                            color = TextDim,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SmallButton(
+                            stringResource(R.string.choose_app),
+                            { pickingExcluded = true },
+                            editable,
+                        )
+                    }
+                }
+                if (excluded.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(R.string.rules_excluded_none),
+                            color = TextDim,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                items(excluded.toList().sorted()) { pkg ->
+                    ListRow(
+                        title = apps.firstOrNull { it.first == pkg }?.second ?: pkg,
+                        subtitle = pkg,
+                        onClick = null,
+                        trailing = {
+                            SmallButton(
+                                stringResource(R.string.delete),
+                                { onToggleExcluded(pkg) },
+                                editable,
+                            )
+                        },
+                    )
+                }
 
                 // Per app: the same list, narrowed to one app. A rule here beats the one
                 // above whenever both match.
@@ -322,6 +398,17 @@ fun RulesScreen(
                 onOpenApp(pkg)
             },
             onDismiss = { picking = false },
+        )
+    }
+
+    if (pickingExcluded) {
+        AppPicker(
+            apps = apps.filter { it.first !in excluded },
+            onPick = { pkg ->
+                pickingExcluded = false
+                onToggleExcluded(pkg)
+            },
+            onDismiss = { pickingExcluded = false },
         )
     }
 }

@@ -514,6 +514,18 @@ class MainActivity : ComponentActivity() {
                         },
                         onLockDnsOnly = { Store.setDnsLockOnly(this, true) },
                         onLockVpnOnly = { Store.setVpnLockOnly(this, true) },
+                        onSetLocks = { on ->
+                            if (canEdit()) {
+                                guarded(!on) {
+                                    // Freeze both as they are, then set them together.
+                                    Store.setDnsLockOnly(this, true)
+                                    Store.setVpnLockOnly(this, true)
+                                    Store.setBool(this, Store.DNS_LOCK, on)
+                                    Store.setBool(this, Store.VPN_LOCK, on)
+                                    Policy.apply(this)
+                                }
+                            }
+                        },
                         onBack = { screen = Screen.HOME },
                     )
 
@@ -665,6 +677,36 @@ class MainActivity : ComponentActivity() {
                                 Store.setBool(this, Store.DNS_LOCK, true)
                                 applyPolicy()
                                 reload()
+                            }
+                        },
+                        rulesActive = state.values[Store.RULES_ACTIVE] ?: true,
+                        onToggleRulesActive = { on ->
+                            if (canEdit()) {
+                                guarded(!on) {
+                                    Store.setBool(this, Store.RULES_ACTIVE, on)
+                                    Policy.apply(this)
+                                    // The rule set is fixed when the tunnel is made.
+                                    runCatching {
+                                        startService(
+                                            android.content.Intent(this, DnsVpnService::class.java)
+                                                .setAction(DnsVpnService.ACTION_RESTART)
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        excluded = state.excludedApps,
+                        onToggleExcluded = { pkg ->
+                            // Excluding an app takes the general rules off it, which is less
+                            // protection, so it costs the password.
+                            if (canEdit()) guarded(true) {
+                                Store.toggleExcluded(this, pkg)
+                                runCatching {
+                                    startService(
+                                        android.content.Intent(this, DnsVpnService::class.java)
+                                            .setAction(DnsVpnService.ACTION_RESTART)
+                                    )
+                                }
                             }
                         },
                         onSwitchDnsOff = {

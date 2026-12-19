@@ -106,6 +106,7 @@ val SWITCHES = listOf(
     SwitchRow(Store.BLOCK_APPS_CONTROL, R.string.sw_block_apps_control, R.string.sw_block_apps_control_desc),
     SwitchRow(Store.VPN_LOCKDOWN, R.string.sw_lockdown, R.string.sw_lockdown_desc, defaultOn = false),
     SwitchRow(Store.DNS_FILTER, R.string.shield_switch, R.string.shield_switch_desc),
+    SwitchRow(Store.RULES_ACTIVE, R.string.rules_active, R.string.rules_active_desc),
     SwitchRow(Store.FULL_TUNNEL, R.string.sw_full_tunnel, R.string.sw_full_tunnel_desc, defaultOn = false),
 )
 
@@ -123,6 +124,8 @@ data class GuardState(
     val filterRunning: Boolean = false,
     /** The DNS server the shield sends allowed lookups to; empty means the network's own. */
     val upstream: String = "",
+    /** Apps the general rules do not apply to. */
+    val excludedApps: Set<String> = emptySet(),
     /** Apps the DNS filter is told to ignore, as he chose them. */
     val filterSkip: Set<String> = emptySet(),
     /** The battery exemption, as the phone reports it. */
@@ -243,6 +246,10 @@ fun dnsWarning(mode: String, host: String, locked: Boolean): String? =
         null
     }
 
+/** The DNS the filter is answering with, in the words he reads everywhere else. */
+private fun dnsInUse(state: GuardState): String =
+    if (state.upstream.isEmpty()) "the network's own DNS" else state.upstream
+
 /** The one line the DNS Shield row on the home screen carries. */
 fun shieldRowSub(state: GuardState): String = when {
     state.filterRunning && state.upstream.isNotEmpty() -> "On, DNS ${state.upstream}"
@@ -350,6 +357,7 @@ fun loadState(ctx: Context): GuardState {
         filterRunning = DnsVpnService.running,
         filterSkip = Store.filterSkip(ctx),
         upstream = Store.upstream(ctx),
+        excludedApps = Store.excludedApps(ctx),
         batteryExempt = com.ahmed.guard.Power.exempt(ctx),
         phone = Policy.phoneState,
         error = Policy.lastError,
@@ -598,6 +606,40 @@ private fun Content(
     var showPasswordPrompt by remember { mutableStateOf(false) }
 
     LazyColumn(modifier = modifier.fillMaxWidth()) {
+        item {
+            // The one question he asked: what is filtering this phone right now. Read from
+            // the phone, not from the stored switches, so it cannot claim what is not true.
+            val running = state.filterRunning
+            val rulesOn = state.values[Store.RULES_ACTIVE] ?: true
+            val general = state.rules.count { it.scope == null }
+            val perApp = state.rules.count { it.scope != null }
+            val big = when {
+                running && rulesOn && general + perApp > 0 -> stringResource(R.string.band_both)
+                running -> stringResource(R.string.band_shield)
+                else -> stringResource(R.string.band_nothing)
+            }
+            val small = when {
+                running && rulesOn && general + perApp > 0 ->
+                    stringResource(R.string.band_both_line, dnsInUse(state), general, perApp)
+                running -> stringResource(R.string.band_shield_line, dnsInUse(state))
+                else -> stringResource(R.string.band_nothing_line)
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                Text(
+                    big,
+                    color = if (running) Good else Danger,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    small,
+                    color = TextDim,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            FlatDivider()
+        }
         item {
             ActionRow(
                 label = stringResource(R.string.import_settings_title),

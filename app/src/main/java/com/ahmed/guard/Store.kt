@@ -451,6 +451,21 @@ object Store {
     /** Off by default: the full tunnel is a test until it has been seen working. */
     const val FULL_TUNNEL = "full_tunnel"
 
+    /** The rule layer on or off, independent of the shield. */
+    const val RULES_ACTIVE = "rules_active"
+
+    /** Apps the general rules do not apply to. Their own rules still do. */
+    private const val KEY_EXCLUDED = "excluded_apps"
+
+    fun excludedApps(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_EXCLUDED, null)?.toSet() ?: emptySet()
+
+    fun toggleExcluded(ctx: Context, pkg: String) {
+        val now = excludedApps(ctx).toMutableSet()
+        if (!now.remove(pkg)) now.add(pkg)
+        prefs(ctx).edit().putStringSet(KEY_EXCLUDED, now).commit()
+    }
+
     private const val KEY_FILTER_SKIP = "filter_skip"
 
     /** Apps the DNS filter does not see at all. Empty by default: he decides. */

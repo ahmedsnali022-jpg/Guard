@@ -87,6 +87,8 @@ class RuleSet(
     private val perApp: Map<String, ScopeSet>,
     private val blocklist: Set<String>,
     private val dohHosts: Set<String>,
+    /** Apps the general rules do not apply to. Their own rules still do. */
+    private val excluded: Set<String> = emptySet(),
 ) {
     /**
      * packages are every package sharing the querying UID; empty when the query
@@ -111,7 +113,10 @@ class RuleSet(
             if (allow != null) return Verdict(Action.ALLOW, "app rule", allow)
             if (block != null) return Verdict(Action.BLOCK, "app rule", block)
         }
-        // 2. global rules
+        // 2. global rules, unless every app asking is excluded from them
+        if (packages.isNotEmpty() && packages.all { it in excluded }) {
+            return skipGlobal(host)
+        }
         when (val v = global.verdict(host)) {
             null -> {}
             else -> return Verdict(v.first, "rule", v.second)
@@ -122,6 +127,14 @@ class RuleSet(
         // 3b. the plain domain blocklist
         if (inList(blocklist, host)) return Verdict(Action.BLOCK, "blocklist", host)
         // 4. known DNS-over-HTTPS hosts
+        if (inList(dohHosts, host)) return Verdict(Action.BLOCK, "DoH list", host)
+        return Verdict(Action.ALLOW, "none")
+    }
+
+    /** The layers under the rules, for an app the general rules do not apply to. */
+    private fun skipGlobal(host: String): Verdict {
+        if (BigList.blocked(host)) return Verdict(Action.BLOCK, "phone list", host)
+        if (inList(blocklist, host)) return Verdict(Action.BLOCK, "blocklist", host)
         if (inList(dohHosts, host)) return Verdict(Action.BLOCK, "DoH list", host)
         return Verdict(Action.ALLOW, "none")
     }
@@ -192,13 +205,16 @@ object Rules {
     /** Builds the snapshot the DNS service uses. */
     fun build(ctx: Context): RuleSet {
         val rules = all(ctx)
+        // The rule layer has its own switch; off, no rule is loaded at all.
+        val active = rules.ifEmpty { emptyList() }
+        val effective = if (Store.bool(ctx, Store.RULES_ACTIVE, true)) active else emptyList()
         val globalAllowExact = HashSet<String>()
         val globalBlockExact = HashSet<String>()
         val globalAllowWild = ArrayList<Pair<Regex, String>>()
         val globalBlockWild = ArrayList<Pair<Regex, String>>()
         val perApp = HashMap<String, MutableList<Rule>>()
 
-        for (rule in rules) {
+        for (rule in effective) {
             val scope = rule.scope
             if (scope != null) {
                 perApp.getOrPut(scope) { ArrayList() }.add(rule)
@@ -236,6 +252,7 @@ object Rules {
             perApp = scopes,
             blocklist = Store.domains(ctx),
             dohHosts = Blocklist.LOOPHOLES,
+            excluded = Store.excludedApps(ctx),
         )
     }
 
