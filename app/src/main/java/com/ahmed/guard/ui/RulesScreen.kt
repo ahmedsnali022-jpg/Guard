@@ -66,6 +66,8 @@ fun RulesScreen(
     onImport: (Action) -> Unit,
     onSwitchDnsOff: () -> Unit,
     rulesActive: Boolean = true,
+    /** Whether the VPN is actually up. A rule list with no VPN enforces nothing. */
+    filterLive: Boolean = true,
     onToggleRulesActive: (Boolean) -> Unit = {},
     excluded: Set<String> = emptySet(),
     onToggleExcluded: (String) -> Unit = {},
@@ -118,9 +120,13 @@ fun RulesScreen(
                             )
                             Text(
                                 stringResource(
-                                    if (rulesActive) R.string.rules_active_on else R.string.rules_active_off
+                                    when {
+                                        !rulesActive -> R.string.rules_active_off
+                                        filterLive -> R.string.rules_active_on
+                                        else -> R.string.rules_active_not_running
+                                    }
                                 ),
-                                color = if (rulesActive) Good else TextDim,
+                                color = if (rulesActive && filterLive) Good else Danger,
                                 fontSize = 12.sp,
                             )
                         }

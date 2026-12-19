@@ -415,6 +415,7 @@
     <string name="vpn_filter_running">This app holds the VPN slot and its filter is running.</string>
     <string name="vpn_filter_stopped">This app is not filtering right now: another app holds the VPN slot, so the rules see nothing.</string>
     <string name="vpn_filter_no_slot">Nothing holds the always-on VPN slot, so nothing is filtering. Pick Device owner on the Always-on VPN row to filter again.</string>
+    <string name="rules_active_not_running">On, but not running: the VPN is not held, so no rule is applied</string>
     <string name="private_dns_off_warn">Private DNS is off and the shield is not holding the VPN, so nothing on this phone is filtering. Turn Private DNS back on, or bring the shield up.</string>
     <string name="vpn_filter_other_app">%1$s holds the always-on VPN slot, so Device owner\'s rules see nothing. Pick Device owner on the Always-on VPN row to filter again.</string>
     <string name="vpn_filter_down">Device owner holds the slot but its filter is not running. It restarts on its own; if this stays red, turn Lock VPN off and on.</string>

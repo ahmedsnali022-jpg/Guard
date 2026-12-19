@@ -697,6 +697,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         rulesActive = state.values[Store.RULES_ACTIVE] ?: true,
+                        filterLive = state.filterRunning,
                         onToggleRulesActive = { on ->
                             if (canEdit()) {
                                 if (on) {
