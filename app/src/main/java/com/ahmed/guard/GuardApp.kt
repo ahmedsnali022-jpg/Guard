@@ -10,12 +10,20 @@ class GuardApp : Application() {
     override fun onCreate() {
         CrashLog.install(this)
         super.onCreate()
-        Policy.apply(this)
-        // Any start of this process, including Android bringing the app back after it
-        // was killed, puts the watcher up again. Opening the screen is not what makes
-        // the protection true.
-        WatchService.sync(this)
-        if (Store.bool(this, Store.DNS_FILTER, true)) startFilter(this)
+        CrashLog.stage(this, "app start")
+        // Applying the policy is a dozen binder calls into the device policy. Doing that
+        // on the main thread at every process start is how the app came to hang before it
+        // ever drew a screen, so it runs off the main thread and the screen comes up first.
+        Thread({
+            runCatching { Policy.apply(this) }
+            CrashLog.stage(this, "policy applied")
+            // Any start of this process, including Android bringing the app back after it
+            // was killed, puts the watcher up again. Opening the screen is not what makes
+            // the protection true.
+            runCatching { WatchService.sync(this) }
+            runCatching { if (Store.bool(this, Store.DNS_FILTER, true)) startFilter(this) }
+            CrashLog.stage(this, "watcher up")
+        }, "guard-start").start()
     }
 
     companion object {

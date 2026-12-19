@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.unit.sp
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -45,6 +46,9 @@ class MainActivity : ComponentActivity() {
     private var state: GuardState by mutableStateOf(GuardState())
 
     /** Set while the password prompt is up, holding the action it is guarding. */
+    /** False until the first read comes back, so the screen never draws a half state. */
+    private var loaded by mutableStateOf(false)
+
     private var pendingOff: (() -> Unit)? = null
     private var askPassword by mutableStateOf(false)
 
@@ -95,7 +99,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 SettingsTransfer.restore(this, text)
             }
-            Policy.apply(this)
+            applyPolicy()
             BlockEngine.reconcile(this)
             TickReceiver.schedule(this)
             WatchService.sync(this)
@@ -105,8 +109,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // loadState needs an attached context, so it cannot run in a field initializer.
-        state = loadState(this)
+        // The first read is the same work as every other one, so it leaves the main thread
+        // too; the screen stays blank for the moment it takes instead of freezing.
         crashText = CrashLog.last(this)
+        reload()
         enableEdgeToEdge()
         // The bar at the top is pale, so the status bar icons have to be dark.
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -150,6 +156,12 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+                if (!loaded) {
+                    androidx.compose.material3.Surface(
+                        color = com.ahmed.guard.ui.Bg,
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                    ) {}
+                }
                 when (screen) {
                     Screen.HOME -> GuardScreen(
                         state = state,
@@ -170,7 +182,7 @@ class MainActivity : ComponentActivity() {
                                     claimSlot()
                                 }
                                 Store.setBool(this, key, value)
-                                Policy.apply(this)
+                                applyPolicy()
                                 if (key == Store.DNS_FILTER) {
                                     if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
                                 }
@@ -200,7 +212,7 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 Store.addDomains(this, listOf(domain))
                                 Policy.ensureDnsLockForRules(this)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                                 true
                             }
@@ -214,7 +226,7 @@ class MainActivity : ComponentActivity() {
                         onToggleProtected = { pkg, on ->
                             if (canEdit()) guarded(!on) {
                                 if (on) Store.protect(this, pkg) else Store.unprotect(this, pkg)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -223,7 +235,7 @@ class MainActivity : ComponentActivity() {
                                 Store.setLockMechanism(this, mech)
                                 // Nothing to arm once the lock is gone.
                                 if (mech == Store.MECH_NONE) Store.setTransferReadyAt(this, 0L)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -309,7 +321,7 @@ class MainActivity : ComponentActivity() {
                                         if (pkg == packageName) GuardApp.startFilter(this)
                                         else GuardApp.stopFilter(this)
                                     }
-                                    Policy.apply(this)
+                                    applyPolicy()
                                     reload()
                                     problem
                                 }
@@ -319,7 +331,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 Store.setDnsLockOnly(this, false)
                                 Store.setDnsMode(this, mode)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -333,28 +345,28 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val clean = Store.normalizeHost(host)
                                 Store.setDnsHost(this, clean ?: host.trim().lowercase())
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
                         onToggleBlocked = { pkg, on ->
                             if (canEdit()) guarded(!on) {
                                 if (on) Store.block(this, pkg) else Store.unblock(this, pkg)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
                         onToggleHideBlocked = { on ->
                             if (canEdit()) {
                                 Store.setBool(this, Store.HIDE_BLOCKED, on)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
                         onToggleBlockAllUninstall = { on ->
                             if (canEdit()) {
                                 Store.setBool(this, Store.BLOCK_ALL_UNINSTALL, on)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -366,7 +378,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 Store.setDnsLockOnly(this, true)
                                 Store.setBool(this, Store.DNS_LOCK, true)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -389,7 +401,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 Store.setVpnLockOnly(this, false)
                                 Store.setBool(this, Store.VPN_LOCK, false)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -397,7 +409,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 Store.setVpnLockOnly(this, true)
                                 Store.setBool(this, Store.VPN_LOCK, true)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -416,7 +428,7 @@ class MainActivity : ComponentActivity() {
                         onClearInherited = {
                             if (canEdit()) {
                                 Policy.clearInheritedBlocks(this)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -459,7 +471,7 @@ class MainActivity : ComponentActivity() {
                                     claimSlot()
                                 }
                                 Store.setBool(this, key, value)
-                                Policy.apply(this)
+                                applyPolicy()
                                 if (key == Store.DNS_FILTER) {
                                     if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
                                 }
@@ -496,7 +508,7 @@ class MainActivity : ComponentActivity() {
                         onToggle = { key, value ->
                             if (canEdit()) guarded(!value) {
                                 Store.setBool(this, key, value)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -511,7 +523,7 @@ class MainActivity : ComponentActivity() {
                         onToggle = { key, value ->
                             if (canEdit()) guarded(!value) {
                                 Store.setBool(this, key, value)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -527,7 +539,7 @@ class MainActivity : ComponentActivity() {
                                         if (pkg == packageName) GuardApp.startFilter(this)
                                         else GuardApp.stopFilter(this)
                                     }
-                                    Policy.apply(this)
+                                    applyPolicy()
                                     reload()
                                     problem
                                 }
@@ -537,7 +549,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 Store.setVpnLockOnly(this, true)
                                 Store.setBool(this, Store.VPN_LOCK, true)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -545,7 +557,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 Store.setBool(this, Store.VPN_LOCK, false)
                                 Store.setVpnLockOnly(this, false)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -558,7 +570,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val clean = Store.normalizeHost(host)
                                 Store.setDnsHost(this, clean ?: host.trim().lowercase())
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -566,7 +578,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 Store.setDnsLockOnly(this, false)
                                 Store.setDnsMode(this, mode)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -574,7 +586,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 Store.setDnsLockOnly(this, true)
                                 Store.setBool(this, Store.DNS_LOCK, true)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -620,7 +632,7 @@ class MainActivity : ComponentActivity() {
                         onToggleUninstall = { pkg, on ->
                             if (canEdit()) {
                                 if (on) Store.protect(this, pkg) else Store.unprotect(this, pkg)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -629,7 +641,7 @@ class MainActivity : ComponentActivity() {
                                 val next = Store.userControlApps(this).toMutableSet()
                                 if (on) next.add(pkg) else next.remove(pkg)
                                 Store.setUserControlApps(this, next)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -651,7 +663,7 @@ class MainActivity : ComponentActivity() {
                                 Store.setDnsLockOnly(this, false)
                                 Store.setDnsMode(this, Store.DNS_MODE_OFF)
                                 Store.setBool(this, Store.DNS_LOCK, true)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -659,7 +671,7 @@ class MainActivity : ComponentActivity() {
                             if (canEdit()) {
                                 Store.setDnsLockOnly(this, false)
                                 Store.setDnsMode(this, Store.DNS_MODE_OFF)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                             }
                         },
@@ -682,7 +694,7 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 Rules.add(this, Rule(action, scope, normalized))
                                 Policy.ensureDnsLockForRules(this)
-                                Policy.apply(this)
+                                applyPolicy()
                                 reload()
                                 true
                             }
@@ -720,7 +732,7 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     Rules.add(this, Rule(action, pkg, normalized))
                                     Policy.ensureDnsLockForRules(this)
-                                    Policy.apply(this)
+                                    applyPolicy()
                                     reload()
                                     true
                                 }
@@ -810,7 +822,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        Policy.apply(this)
+        applyPolicy()
         GuardApp.startFilter(this)
         reload()
     }
@@ -870,6 +882,11 @@ class MainActivity : ComponentActivity() {
     private val loader = java.util.concurrent.Executors.newSingleThreadExecutor()
     @Volatile private var reloadQueued = false
 
+    /** The policy writes run off the main thread, before the reload that follows them. */
+    private fun applyPolicy() {
+        loader.execute { runCatching { Policy.apply(this) } }
+    }
+
     private fun reload() {
         if (reloadQueued) return
         reloadQueued = true
@@ -877,7 +894,11 @@ class MainActivity : ComponentActivity() {
             val fresh = runCatching { loadState(this) }.getOrNull()
             runOnUiThread {
                 reloadQueued = false
-                if (fresh != null) state = fresh
+                if (fresh != null) {
+                    state = fresh
+                    loaded = true
+                    CrashLog.started(this)
+                }
             }
         }
     }

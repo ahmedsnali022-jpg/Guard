@@ -19,6 +19,30 @@ object CrashLog {
 
     private fun file(ctx: Context): File = File(ctx.filesDir, NAME)
 
+    private fun stageFile(ctx: Context): File = File(ctx.filesDir, "last-stage.txt")
+
+    /**
+     * A breadcrumb at each step of starting up. A crash already writes itself down; an
+     * app that is killed or frozen writes nothing, so this is what is left to read.
+     */
+    fun stage(ctx: Context, what: String) {
+        runCatching {
+            val at = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+            stageFile(ctx).writeText("$at  $what")
+        }
+    }
+
+    /** The last step reached, when the app never got to the end of a start. */
+    fun lastStage(ctx: Context): String? = runCatching {
+        val f = stageFile(ctx)
+        if (f.exists()) f.readText().takeIf { it.isNotBlank() } else null
+    }.getOrNull()
+
+    /** The app is up and drew its screen, so the breadcrumbs are no longer a fault. */
+    fun started(ctx: Context) {
+        runCatching { stageFile(ctx).delete() }
+    }
+
     /** Call first thing in Application.onCreate, before anything else can throw. */
     fun install(ctx: Context) {
         val app = ctx.applicationContext ?: ctx

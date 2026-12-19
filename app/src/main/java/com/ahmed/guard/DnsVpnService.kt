@@ -74,9 +74,17 @@ class DnsVpnService : VpnService() {
             // The per-app list and the mode are fixed when the tunnel is established, so a
             // change to either needs a fresh connection, and a restart is also a fresh
             // attempt at the full tunnel when he has just asked for it.
+            //
+            // This is the service's main thread, the same one that draws the app. Building
+            // the tunnel here, and waiting for the forwarder to come up, froze the screen
+            // for seconds every time a switch was flipped. It runs on the worker pool.
             fallbackToDns = false
-            shutdown()
-            startTunnel()
+            pool.execute {
+                runCatching {
+                    shutdown()
+                    startTunnel()
+                }
+            }
             return START_STICKY
         }
         if (intent?.action == ACTION_STOP) {
@@ -90,7 +98,7 @@ class DnsVpnService : VpnService() {
             }
             return START_STICKY
         }
-        startTunnel()
+        pool.execute { runCatching { startTunnel() } }
         return START_STICKY
     }
 

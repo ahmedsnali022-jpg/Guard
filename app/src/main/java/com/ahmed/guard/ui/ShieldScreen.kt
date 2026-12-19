@@ -120,7 +120,7 @@ fun ShieldScreen(
                     )
                 }
             }
-            items(apps) { app ->
+            items(apps, key = { it.first }) { app ->
                 val pkg = app.first
                 val through = pkg !in state.filterSkip
                 Row(
