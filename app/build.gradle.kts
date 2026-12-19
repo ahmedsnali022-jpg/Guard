@@ -41,6 +41,20 @@ android {
         targetSdk = 35
         versionCode = guardVersionCode
         versionName = guardVersionName
+        // Only his phone's ABI: the forwarder is native, and a second ABI would double
+        // the download for a device that does not exist.
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+    }
+
+    // hev-socks5-tunnel (MIT) is vendored in src/main/cpp/hev and built with the NDK.
+    // It carries the packets for the full tunnel; Guard keeps answering DNS itself.
+    ndkVersion = "27.0.12077973"
+    externalNativeBuild {
+        ndkBuild {
+            path = file("src/main/cpp/hev/Android.mk")
+        }
     }
 
     signingConfigs {
