@@ -105,7 +105,7 @@ val SWITCHES = listOf(
     SwitchRow(Store.BLOCK_TETHERING, R.string.sw_block_tethering, null),
     SwitchRow(Store.BLOCK_APPS_CONTROL, R.string.sw_block_apps_control, R.string.sw_block_apps_control_desc),
     SwitchRow(Store.VPN_LOCKDOWN, R.string.sw_lockdown, R.string.sw_lockdown_desc, defaultOn = false),
-    SwitchRow(Store.DNS_FILTER, R.string.shield_switch, R.string.shield_switch_desc),
+    SwitchRow(Store.SHIELD_ON, R.string.shield_switch, R.string.shield_switch_desc),
     SwitchRow(Store.RULES_ACTIVE, R.string.rules_active, R.string.rules_active_desc),
     SwitchRow(Store.FULL_TUNNEL, R.string.sw_full_tunnel, R.string.sw_full_tunnel_desc, defaultOn = false),
 )
@@ -354,7 +354,8 @@ fun loadState(ctx: Context): GuardState {
         transferReadyAt = Store.transferReadyAt(ctx),
         vpn = Policy.vpnSummary(ctx),
         dns = Policy.dnsSummary(ctx),
-        filterRunning = DnsVpnService.running,
+        // The truth is both: our service alive and this app holding the always-on slot.
+        filterRunning = DnsVpnService.running && vpnCurrent == ctx.packageName,
         filterSkip = Store.filterSkip(ctx),
         upstream = Store.upstream(ctx),
         excludedApps = Store.excludedApps(ctx),
@@ -983,9 +984,16 @@ internal fun SwitchCard(
                     stringResource(R.string.lockdown_warning) to Accent
                 } else if (row.key == Store.VPN_LOCKDOWN && value && enforced != Policy.Enforced.YES) {
                     stringResource(R.string.lockdown_off_notice) to TextDim
-                } else if (row.key == Store.DNS_FILTER) {
-                    // The shield says whether it is running, not whether a policy enforces it.
-                    if (value) stringResource(R.string.shield_running) to Good
+                } else if (row.key == Store.SHIELD_ON && !value && state.values[Store.RULES_ACTIVE] == true) {
+                    stringResource(R.string.layer_rules_running) to TextDim
+                } else if (row.key == Store.RULES_ACTIVE && !value && state.values[Store.SHIELD_ON] == true) {
+                    stringResource(R.string.layer_shield_running) to TextDim
+                } else if (row.key == Store.DNS_FILTER || row.key == Store.SHIELD_ON ||
+                    row.key == Store.RULES_ACTIVE
+                ) {
+                    // Read from the phone: a layer is only running when the filter is up
+                    // and this app holds the always-on slot. Never from the stored switch.
+                    if (state.filterRunning) stringResource(R.string.shield_running) to Good
                     else stringResource(R.string.shield_not_running) to TextDim
                 } else if (row.key == Store.VPN_LOCK && enforced == Policy.Enforced.YES) {
                     stringResource(R.string.shield_locked) to Good

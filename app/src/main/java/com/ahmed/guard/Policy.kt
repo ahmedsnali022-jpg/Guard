@@ -96,7 +96,12 @@ object Policy {
             // tried and it fought the picker: choosing another app was reverted in the
             // same call that saved it. The slot is whatever the VPN row says, and Guard
             // filters only while it holds it.
-            val target = Store.vpnPackage(ctx)
+            // While a layer is on, the filter is the VPN: the slot is ours whether or
+            // not he has also locked it. Before this, turning the lock off cleared the
+            // slot and the app went on saying Running with no VPN at all.
+            val layerOn = Store.bool(ctx, Store.DNS_FILTER, true) &&
+                (Store.bool(ctx, Store.SHIELD_ON, true) || Store.bool(ctx, Store.RULES_ACTIVE, false))
+            val target = if (layerOn && !lockOnly) pkg else Store.vpnPackage(ctx)
             val current = dpm.getAlwaysOnVpnPackage(admin)
             val lockdown = try {
                 dpm.isAlwaysOnVpnLockdownEnabled(admin)
@@ -110,8 +115,8 @@ object Policy {
             // safe, and that is not built.
             val desired = false
             when {
-                // Off: give the slot back.
-                !want -> if (current != null) dpm.setAlwaysOnVpnPackage(admin, null, false)
+                // Off and no layer running: give the slot back.
+                !want && !layerOn -> if (current != null) dpm.setAlwaysOnVpnPackage(admin, null, false)
                 // Lock only: keep whatever VPN is already in the slot, and never force
                 // one. The setting is frozen by the restriction below, which is the
                 // whole point of this choice.
@@ -735,6 +740,7 @@ object Policy {
     private val GATED_OFF = setOf(
         Store.ENABLED,
         Store.DNS_FILTER,
+        Store.SHIELD_ON,
         Store.RULES_ACTIVE,
         Store.VPN_LOCK,
         Store.DNS_LOCK,
@@ -765,6 +771,10 @@ object Policy {
         // on and the watcher is running, and "not set by Guard" cannot apply to them.
         if (key == Store.BLOCK_STORE_INSTALLS || key == Store.AUTO_REMOVE_NEW) {
             return if (wanted && WatchService.running) Enforced.YES else Enforced.NO
+        }
+        // The two layers are what the running filter is doing, not a restriction.
+        if (key == Store.SHIELD_ON || key == Store.RULES_ACTIVE) {
+            return if (wanted && DnsVpnService.running) Enforced.YES else Enforced.NO
         }
         val live = try {
             liveEnforced(ctx, key)

@@ -35,8 +35,9 @@
     <string name="shield_dns_auto">Automatic (the network\'s own DNS)</string>
     <string name="shield_dns_hint">Where the shield sends the lookups it allows. What it blocks never gets that far.</string>
     <string name="shield_dns_title">DNS server</string>
-    <string name="shield_dns_explain">Type the DNS you want: an address like 1.1.1.1, or a name like 5f89c5.dns.nextdns.io. Leave it empty to use whatever DNS the network gives you.</string>
+    <string name="shield_dns_explain">Type the DNS you want in any of these shapes: an address like 1.1.1.1, a name like 5f89c5.dns.nextdns.io (sent over TLS on port 853), or a link like https://dns.nextdns.io/5f89c5. Leave it empty to use whatever DNS the network gives you.</string>
     <string name="shield_dns_field">DNS server</string>
+    <string name="shield_dns_nextdns">The DoH form of that is https://dns.nextdns.io/%1$s, which you can paste instead.</string>
     <string name="shield_dns_bad">That is not an address or a name. Try 1.1.1.1.</string>
     <string name="shield_dns_auto_action">Use the network\'s DNS</string>
     <string name="shield_apps_row">Apps</string>
@@ -167,10 +168,11 @@
     <string name="rules_hint">A plain name covers the domain and every subdomain. * matches anything except a dot, ** matches anything. Allow beats Block. A rule for one app beats a rule for all apps.</string>
     <string name="rules_all_apps">All apps</string>
     <string name="band_rules">Active now: Network rules</string>
-    <string name="band_rules_line">%1$d general rules, %2$d per app. A rule for one app decides first, then the general rules.</string>
+    <string name="layer_rules_running">Network rules is the layer running</string>
+    <string name="layer_shield_running">DNS Shield is the layer running</string>
     <string name="band_shield">Active now: DNS Shield</string>
     <string name="band_nothing">Nothing is filtering</string>
-    <string name="band_both_line">One tunnel. Per app rules decide first, then the general rules, then DNS %1$s. %2$d general, %3$d per app.</string>
+    <string name="band_rules_line">%1$d general rules, %2$d per app. A rule for one app decides first, then the general rules.</string>
     <string name="band_shield_line">DNS %1$s. No network rules are set.</string>
     <string name="band_nothing_line">Turn the shield on in DNS Shield to filter this phone.</string>
     <string name="rules_active">Network rules</string>

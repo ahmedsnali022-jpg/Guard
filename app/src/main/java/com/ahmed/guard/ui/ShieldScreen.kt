@@ -223,6 +223,14 @@ private fun DnsServerDialog(
                     label = { Text(stringResource(R.string.shield_dns_field)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                nextDnsId(input)?.let { id ->
+                    Text(
+                        stringResource(R.string.shield_dns_nextdns, id),
+                        color = TextDim,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
                 if (error != null) {
                     Text(
                         error ?: "",
@@ -260,6 +268,14 @@ private fun DnsServerDialog(
             }) { Text(stringResource(R.string.shield_dns_auto_action)) }
         },
     )
+}
+
+/** The NextDNS profile in a DoT name, so the DoH form can be shown next to it. */
+private fun nextDnsId(text: String): String? {
+    val t = text.trim().lowercase()
+    if (!t.endsWith(".dns.nextdns.io")) return null
+    val id = t.removeSuffix(".dns.nextdns.io")
+    return id.takeIf { it.isNotEmpty() && it.all { c -> c.isLetterOrDigit() } }
 }
 
 private val DNS_CHOICES = listOf(
@@ -306,19 +322,20 @@ fun NetworkScreen(
             }
             item {
                 // What is filtering this phone right now, read from the phone and not from
-                // the switches, in the section where the layers are chosen.
+                // the switches, in the section where the two layers are chosen.
                 val running = state.filterRunning
+                val shieldOn = state.values[Store.SHIELD_ON] ?: true
                 val rulesOn = state.values[Store.RULES_ACTIVE] == true
                 val general = state.rules.count { it.scope == null }
                 val perApp = state.rules.count { it.scope != null }
                 val big = when {
                     running && rulesOn -> stringResource(R.string.band_rules)
-                    running -> stringResource(R.string.band_shield)
+                    running && shieldOn -> stringResource(R.string.band_shield)
                     else -> stringResource(R.string.band_nothing)
                 }
                 val small = when {
                     running && rulesOn -> stringResource(R.string.band_rules_line, general, perApp)
-                    running -> stringResource(
+                    running && shieldOn -> stringResource(
                         R.string.band_shield_line,
                         if (state.upstream.isEmpty()) stringResource(R.string.shield_dns_auto)
                         else state.upstream,

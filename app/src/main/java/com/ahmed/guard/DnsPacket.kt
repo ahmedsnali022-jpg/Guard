@@ -62,6 +62,9 @@ object DnsPacket {
         return sb.toString().lowercase()
     }
 
+    /** The server could not be reached: the answer that says "try later" instead of silence. */
+    fun servfail(query: ByteArray): ByteArray? = header(query, rcode = 2, truncated = false)
+
     /** Antwort "Domain existiert nicht". */
     fun nxdomain(query: ByteArray): ByteArray? = header(query, rcode = 3, truncated = false)
 

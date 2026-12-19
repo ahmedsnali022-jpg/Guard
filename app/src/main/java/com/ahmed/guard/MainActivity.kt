@@ -466,16 +466,33 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         editable = canEdit(),
                         onToggle = { key, value ->
-                            if (canEdit()) guarded(!value) {
-                                if ((key == Store.DNS_FILTER || key == Store.VPN_LOCK) && value) {
-                                    claimSlot()
+                            if (canEdit()) {
+                                when (key) {
+                                    Store.SHIELD_ON -> {
+                                        // On: the shield is the layer. Off: the rules take
+                                        // over if they are on, otherwise nothing filters.
+                                        if (value) {
+                                            setLayer(shield = true)
+                                        } else if (state.values[Store.RULES_ACTIVE] == true) {
+                                            setLayer(shield = false)
+                                        } else {
+                                            guarded(true) {
+                                                Store.setBool(this, Store.SHIELD_ON, false)
+                                                Store.setBool(this, Store.DNS_FILTER, false)
+                                                GuardApp.stopFilter(this)
+                                            }
+                                        }
+                                    }
+                                    Store.VPN_LOCK -> guarded(!value) {
+                                        if (value) claimSlot()
+                                        Store.setBool(this, key, value)
+                                        Policy.apply(this)
+                                    }
+                                    else -> guarded(!value) {
+                                        Store.setBool(this, key, value)
+                                        Policy.apply(this)
+                                    }
                                 }
-                                Store.setBool(this, key, value)
-                                applyPolicy()
-                                if (key == Store.DNS_FILTER) {
-                                    if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
-                                }
-                                reload()
                             }
                         },
                         onSetUpstream = { value ->
@@ -682,15 +699,15 @@ class MainActivity : ComponentActivity() {
                         rulesActive = state.values[Store.RULES_ACTIVE] ?: true,
                         onToggleRulesActive = { on ->
                             if (canEdit()) {
-                                guarded(!on) {
-                                    Store.setBool(this, Store.RULES_ACTIVE, on)
-                                    Policy.apply(this)
-                                    // The rule set is fixed when the tunnel is made.
-                                    runCatching {
-                                        startService(
-                                            android.content.Intent(this, DnsVpnService::class.java)
-                                                .setAction(DnsVpnService.ACTION_RESTART)
-                                        )
+                                if (on) {
+                                    setLayer(shield = false)
+                                } else if (state.values[Store.SHIELD_ON] == true) {
+                                    setLayer(shield = true)
+                                } else {
+                                    guarded(true) {
+                                        Store.setBool(this, Store.RULES_ACTIVE, false)
+                                        Store.setBool(this, Store.DNS_FILTER, false)
+                                        GuardApp.stopFilter(this)
                                     }
                                 }
                             }
@@ -923,6 +940,31 @@ class MainActivity : ComponentActivity() {
      */
     private val loader = java.util.concurrent.Executors.newSingleThreadExecutor()
     @Volatile private var reloadQueued = false
+
+    /**
+     * One VPN, two layers, never both at once. Turning one on turns the other off in the
+     * same action, and the row of the one that moved says why. With neither on the filter
+     * stops, because there is nothing left for it to do.
+     */
+    private fun setLayer(shield: Boolean) {
+        val rules = !shield
+        Store.setBool(this, Store.SHIELD_ON, shield)
+        Store.setBool(this, Store.RULES_ACTIVE, rules)
+        // The service runs while either layer is on.
+        Store.setBool(this, Store.DNS_FILTER, shield || rules)
+        // Either layer needs this app in the always-on slot, or the filter cannot run.
+        claimSlot()
+        applyPolicy()
+        if (shield || rules) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
+        // The mode is fixed when the tunnel is made.
+        runCatching {
+            startService(
+                android.content.Intent(this, DnsVpnService::class.java)
+                    .setAction(DnsVpnService.ACTION_RESTART)
+            )
+        }
+        reload()
+    }
 
     /** The policy writes run off the main thread, before the reload that follows them. */
     private fun applyPolicy() {

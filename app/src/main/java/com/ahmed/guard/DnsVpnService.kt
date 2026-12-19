@@ -321,6 +321,7 @@ class DnsVpnService : VpnService() {
             safeAnswer != null -> safeAnswer
             blocked -> DnsPacket.nxdomain(dnsIn)
             else -> upstream.resolve(this, dnsIn)?.let { DnsPacket.clampTtl(it, 300) }
+                ?: DnsPacket.servfail(dnsIn)
         }
     }
 

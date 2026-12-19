@@ -451,8 +451,11 @@ object Store {
     /** Off by default: the full tunnel is a test until it has been seen working. */
     const val FULL_TUNNEL = "full_tunnel"
 
-    /** The rule layer on or off, independent of the shield. */
+    /** The rule layer on or off. One layer runs at a time, never both. */
     const val RULES_ACTIVE = "rules_active"
+
+    /** The shield layer on or off. Turning it on turns the rules off, and the reverse. */
+    const val SHIELD_ON = "shield_on"
 
     /** Apps the general rules do not apply to. Their own rules still do. */
     private const val KEY_EXCLUDED = "excluded_apps"
