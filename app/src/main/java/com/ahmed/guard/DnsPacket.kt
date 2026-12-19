@@ -13,6 +13,8 @@ object DnsPacket {
         val dstPort: Int,
         val dns: ByteArray,
         val name: String,
+        /** A, AAAA, HTTPS... whatever the app asked for. */
+        val type: Int,
     )
 
     /** Liest eine DNS-Anfrage aus einem IP-Paket, oder null wenn es keine ist. */
@@ -36,7 +38,8 @@ object DnsPacket {
         if (end - start < 12) return null
         val dns = p.copyOfRange(start, end)
         val name = questionName(dns) ?: return null
-        return Query(p.copyOfRange(12, 16), p.copyOfRange(16, 20), srcPort, dstPort, dns, name)
+        val type = questionEnd(dns)?.let { u16(dns, it - 4) } ?: 1
+        return Query(p.copyOfRange(12, 16), p.copyOfRange(16, 20), srcPort, dstPort, dns, name, type)
     }
 
     /** Name der ersten Frage in Kleinbuchstaben, oder null wenn es keine gültige Anfrage ist. */
@@ -79,6 +82,70 @@ object DnsPacket {
     }
 
     /** Index direkt hinter der ersten Frage (Name, Typ, Klasse). */
+    /** The rdata of the first answer record of this type, or null. */
+    fun firstRdata(dns: ByteArray, type: Int): ByteArray? {
+        val start = questionEnd(dns) ?: return null
+        val answers = u16(dns, 6)
+        var i = start
+        var n = 0
+        while (n < answers) {
+            while (true) {
+                if (i >= dns.size) return null
+                val len = dns[i].toInt() and 0xFF
+                if (len == 0) { i += 1; break }
+                if ((len and 0xC0) == 0xC0) { i += 2; break }
+                i += 1 + len
+            }
+            if (i + 10 > dns.size) return null
+            val rtype = u16(dns, i)
+            val rdlen = u16(dns, i + 8)
+            if (i + 10 + rdlen > dns.size) return null
+            if (rtype == type) return dns.copyOfRange(i + 10, i + 10 + rdlen)
+            i += 10 + rdlen
+            n++
+        }
+        return null
+    }
+
+    /**
+     * Answers the original question with an address that belongs to another name. Used
+     * for the search engines' safe hosts: the app asked for www.google.com and gets
+     * forcesafesearch.google.com's address, which is the documented way to force it.
+     */
+    fun rewrite(query: ByteArray, type: Int, rdata: ByteArray, ttl: Int): ByteArray? {
+        val end = questionEnd(query) ?: return null
+        if (rdata.isEmpty() || rdata.size > 0xFFFF) return null
+        val head = query.copyOf(end)
+        head[2] = ((head[2].toInt() and 0x79) or 0x80).toByte()
+        head[3] = 0x80.toByte()
+        head[6] = 0; head[7] = 1
+        head[8] = 0; head[9] = 0; head[10] = 0; head[11] = 0
+        val out = java.io.ByteArrayOutputStream()
+        out.write(head)
+        out.write(byteArrayOf(0xC0.toByte(), 0x0C))
+        out.write(byteArrayOf(((type ushr 8) and 0xFF).toByte(), (type and 0xFF).toByte()))
+        out.write(byteArrayOf(0, 1))
+        out.write(byteArrayOf(((ttl ushr 24) and 0xFF).toByte(), ((ttl ushr 16) and 0xFF).toByte(), ((ttl ushr 8) and 0xFF).toByte(), (ttl and 0xFF).toByte()))
+        out.write(byteArrayOf(((rdata.size ushr 8) and 0xFF).toByte(), (rdata.size and 0xFF).toByte()))
+        out.write(rdata)
+        return out.toByteArray()
+    }
+
+    /** A bare query for one name, used to ask the upstream for a safe host's address. */
+    fun queryFor(id: ByteArray, name: String, type: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        out.write(id)
+        out.write(byteArrayOf(0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0))
+        for (label in name.trimEnd('.').split('.')) {
+            if (label.isEmpty() || label.length > 63) continue
+            out.write(label.length)
+            out.write(label.toByteArray(Charsets.US_ASCII))
+        }
+        out.write(0)
+        out.write(byteArrayOf(((type ushr 8) and 0xFF).toByte(), (type and 0xFF).toByte(), 0, 1))
+        return out.toByteArray()
+    }
+
     /**
      * Caps every answer TTL. A name that resolved before it was on the list, or before
      * the filter took the slot, otherwise keeps working for the TTL the upstream chose,

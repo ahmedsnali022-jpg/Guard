@@ -25,7 +25,7 @@ object BigList {
     private const val TAG = "guard.biglist"
     private const val ASSET = "policy/hard-block-h64.bin"
     /** Bumped when the shipped table changes, so an update copies the new one. */
-    private const val VERSION = "2026.12.15.1"
+    private const val VERSION = "2026.12.19.1"
 
     @Volatile
     private var table: Table? = null

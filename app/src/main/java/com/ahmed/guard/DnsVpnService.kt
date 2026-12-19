@@ -234,26 +234,41 @@ class DnsVpnService : VpnService() {
             )
         } else {
             RequestLog.allowedTotal.incrementAndGet()
-            // Allowed queries are recorded too. A log that only shows blocks proves
-            // nothing on the day nothing blocks, which is exactly the day it is read.
+        }
+        RequestLog.sawQuery(q.name, System.currentTimeMillis())
+
+        // A search engine with a documented safe host is answered with that host's own
+        // address, so every app on the phone gets the safe results. Short TTL, so it
+        // takes effect at once and does not outlive a change.
+        val safeHost = if (blocked) null else SafeSearch.target(q.name)
+        val safeAnswer: ByteArray? = if (safeHost != null) {
+            val safeQuery = DnsPacket.queryFor(q.dns.copyOfRange(0, 2), safeHost, q.type)
+            val rdata = upstream.resolve(this, safeQuery)?.let { DnsPacket.firstRdata(it, q.type) }
+            rdata?.let { DnsPacket.rewrite(q.dns, q.type, it, 60) }
+        } else {
+            null
+        }
+        if (!blocked) {
             RequestLog.add(
                 LogEntry(
                     time = System.currentTimeMillis(),
                     host = q.name,
                     app = decision.app,
-                    layer = "allowed",
-                    pattern = decision.layer,
+                    layer = if (safeAnswer != null) "safe search" else "allowed",
+                    pattern = safeHost ?: decision.layer,
                 )
             )
         }
-        RequestLog.sawQuery(q.name, System.currentTimeMillis())
-        val dns: ByteArray = if (blocked) {
-            DnsPacket.nxdomain(q.dns) ?: return
-        } else {
-            val answer = upstream.resolve(this, q.dns) ?: return
-            // A short TTL, so a name that lands on the list later is not served from a
-            // cache that was filled before it did.
-            DnsPacket.clampTtl(answer, 300)
+
+        val dns: ByteArray = when {
+            safeAnswer != null -> safeAnswer
+            blocked -> DnsPacket.nxdomain(q.dns) ?: return
+            else -> {
+                val answer = upstream.resolve(this, q.dns) ?: return
+                // A short TTL, so a name that lands on the list later is not served from
+                // a cache that was filled before it did.
+                DnsPacket.clampTtl(answer, 300)
+            }
         }
 
         val payload: ByteArray =
