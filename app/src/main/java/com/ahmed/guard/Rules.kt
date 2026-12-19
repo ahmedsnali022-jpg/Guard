@@ -115,7 +115,10 @@ class RuleSet(
         }
         // 2. global rules, unless every app asking is excluded from them
         if (packages.isNotEmpty() && packages.all { it in excluded }) {
-            return skipGlobal(host)
+            val under = skipGlobal(host)
+            // "none" here used to read like "nothing matched", which hid the real reason:
+            // this app is on the excluded list, so his own rules never applied to it.
+            return if (under.action == Action.ALLOW) Verdict(Action.ALLOW, "excluded app", null) else under
         }
         when (val v = global.verdict(host)) {
             null -> {}
@@ -164,6 +167,13 @@ class RuleSet(
 object Rules {
     private const val KEY = "rules"
 
+    /**
+     * Bumped on every write. The filter rebuilds its snapshot when this moves, so a rule
+     * he adds takes effect on the next lookup without depending on a listener firing.
+     * A rule that is saved but not applied is worse than no rule at all.
+     */
+    val version = java.util.concurrent.atomic.AtomicInteger(0)
+
     fun all(ctx: Context): List<Rule> =
         Store.prefs(ctx).getStringSet(KEY, null)
             ?.mapNotNull { Rule.parse(it) }
@@ -176,6 +186,7 @@ object Rules {
         val set = HashSet(current.map { it.serialize() })
         set.add(rule.serialize())
         Store.prefs(ctx).edit().putStringSet(KEY, set).commit()
+        version.incrementAndGet()
         return true
     }
 
@@ -193,6 +204,7 @@ object Rules {
             Store.prefs(ctx).edit()
                 .putStringSet(KEY, current.map { it.serialize() }.toHashSet())
                 .commit()
+            version.incrementAndGet()
         }
         return added
     }
@@ -200,6 +212,7 @@ object Rules {
     fun remove(ctx: Context, rule: Rule) {
         val set = all(ctx).filter { it != rule }.map { it.serialize() }.toHashSet()
         Store.prefs(ctx).edit().putStringSet(KEY, set).commit()
+        version.incrementAndGet()
     }
 
     /** Builds the snapshot the DNS service uses. */

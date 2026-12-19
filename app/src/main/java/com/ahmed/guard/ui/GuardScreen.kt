@@ -1579,6 +1579,18 @@ private fun StatusBlock(state: GuardState) {
             info = stringResource(R.string.info_seen),
             valueColor = if (com.ahmed.guard.RequestLog.allowedTotal.get() + com.ahmed.guard.RequestLog.blockedTotal.get() > 0) Good else Danger,
         )
+        StatusRow(
+            label = stringResource(R.string.status_unparsed),
+            value = stringResource(
+                R.string.unparsed_value,
+                com.ahmed.guard.RequestLog.unparsedTotal.get(),
+                com.ahmed.guard.RequestLog.errorTotal.get(),
+            ),
+            info = stringResource(R.string.info_unparsed),
+            valueColor = if (com.ahmed.guard.RequestLog.unparsedTotal.get() +
+                com.ahmed.guard.RequestLog.errorTotal.get() > 0
+            ) Danger else Good,
+        )
         if (state.dnsMode == "hostname") {
             StatusNote(stringResource(R.string.dns_bypass_warning, state.dnsLiveHost.ifBlank { "?" }))
         }

@@ -42,6 +42,28 @@ object DnsPacket {
         return Query(p.copyOfRange(12, 16), p.copyOfRange(16, 20), srcPort, dstPort, dns, name, type)
     }
 
+    /**
+     * One short line naming a packet we could not turn into a question, so the log
+     * says what arrived instead of nothing. Never the payload, only its shape.
+     */
+    fun describe(p: ByteArray, length: Int): String {
+        if (length < 20) return "short packet ($length bytes)"
+        val version = (p[0].toInt() shr 4) and 0x0F
+        if (version != 4) return "IPv$version packet"
+        val ihl = (p[0].toInt() and 0x0F) * 4
+        val proto = p[9].toInt() and 0xFF
+        if (length < ihl + 8) return "IPv4, cut header"
+        val dst = u16(p, ihl + 2)
+        val name = when (proto) {
+            17 -> "UDP"
+            6 -> "TCP"
+            58 -> "ICMPv6"
+            else -> "protocol $proto"
+        }
+        val frag = if ((u16(p, 6) and 0x3FFF) != 0) ", fragment" else ""
+        return "IPv4 $name to port $dst$frag"
+    }
+
     /** Name der ersten Frage in Kleinbuchstaben, oder null wenn es keine gültige Anfrage ist. */
     fun questionName(dns: ByteArray): String? {
         if (dns.size < 12) return null

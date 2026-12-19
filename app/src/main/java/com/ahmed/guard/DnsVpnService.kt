@@ -56,6 +56,9 @@ class DnsVpnService : VpnService() {
     @Volatile
     private var rules: RuleSet = RuleSet.EMPTY
 
+    /** Which Rules.version the snapshot above was built from. */
+    private val loadedVersion = java.util.concurrent.atomic.AtomicInteger(-1)
+
     private val cm: ConnectivityManager by lazy { getSystemService(ConnectivityManager::class.java) }
 
     private val pool = Executors.newFixedThreadPool(8)
@@ -138,6 +141,18 @@ class DnsVpnService : VpnService() {
 
     private fun reload() {
         rules = Rules.build(this)
+        loadedVersion.set(Rules.version.get())
+        // One line in the log, so "my rule did nothing" can be answered from the screen:
+        // how many rules were loaded, and whether the rule layer is on at all.
+        val count = Rules.all(this).count { it.scope == null }
+        val on = Store.bool(this, Store.RULES_ACTIVE, true)
+        RequestLog.note("rules: $count general, layer ${if (on) "on" else "OFF"}")
+    }
+
+    /** The snapshot, rebuilt the moment the rules change, whatever the listener does. */
+    private fun liveRules(): RuleSet {
+        if (loadedVersion.get() != Rules.version.get()) reload()
+        return rules
     }
 
     private fun startTunnel() {
@@ -254,8 +269,18 @@ class DnsVpnService : VpnService() {
                 while (active) {
                     val n = input.read(buf)
                     if (n <= 0) break
-                    val query = DnsPacket.parseQuery(buf, n) ?: continue
-                    pool.execute { answer(query, output) }
+                    val query = DnsPacket.parseQuery(buf, n)
+                    if (query == null) {
+                        // Silence here was the bug: a packet we cannot read was dropped, the
+                        // resolver fell back to the network's DNS, and nothing was filtered
+                        // or logged. Now it is named, counted and visible on the log screen.
+                        RequestLog.unparsed(DnsPacket.describe(buf, n))
+                        continue
+                    }
+                    pool.execute {
+                        runCatching { answer(query, output) }
+                            .onFailure { RequestLog.failed(query.name, it.javaClass.simpleName) }
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -269,7 +294,7 @@ class DnsVpnService : VpnService() {
         val uid = Attribution.uidOf(cm, q.srcIp, q.srcPort, q.dstIp, q.dstPort)
         val packages = if (uid > 0) Attribution.packagesFor(this, uid) else emptyList()
         val app = if (uid > 0) Attribution.label(this, uid) else "system"
-        val verdict = rules.verdict(q.name, packages)
+        val verdict = liveRules().verdict(q.name, packages)
         return Decision(verdict.action, verdict.layer, verdict.pattern, app)
     }
 
@@ -327,7 +352,7 @@ class DnsVpnService : VpnService() {
 
     /** The verdict for one name, with the app it came from when that is known. */
     private fun decideFor(name: String, packages: List<String>, app: String): Decision {
-        val verdict = rules.verdict(name, packages)
+        val verdict = liveRules().verdict(name, packages)
         return Decision(verdict.action, verdict.layer, verdict.pattern, app)
     }
 
