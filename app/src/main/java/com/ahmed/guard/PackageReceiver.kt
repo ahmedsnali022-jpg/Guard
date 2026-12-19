@@ -30,6 +30,7 @@ class PackageReceiver : BroadcastReceiver() {
         // This broadcast is exempt from the implicit-broadcast ban, so it arrives
         // even in the background: put the protection back and say it happened.
         if (intent.action == Intent.ACTION_PACKAGE_DATA_CLEARED) {
+            com.ahmed.guard.ui.AppListCache.clear()
             val cleared = intent.data?.schemeSpecificPart ?: return
             Policy.apply(context)
             RequestLog.add(
@@ -43,6 +44,7 @@ class PackageReceiver : BroadcastReceiver() {
             )
             return
         }
+        com.ahmed.guard.ui.AppListCache.clear()
         if (intent.action != Intent.ACTION_PACKAGE_ADDED) return
         val pkg = intent.data?.schemeSpecificPart ?: return
         // A package change is exactly when a restriction can go missing, so the policy

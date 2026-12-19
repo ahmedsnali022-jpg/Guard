@@ -310,21 +310,7 @@ fun loadState(ctx: Context): GuardState {
         // no targets
     }
 
-    val apps = ArrayList<Pair<String, String>>()
-    try {
-        val pm = ctx.packageManager
-        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        @Suppress("DEPRECATION")
-        val list = pm.queryIntentActivities(main, 0)
-        for (ri in list) {
-            val pkg = ri.activityInfo?.packageName ?: continue
-            if (pkg == ctx.packageName) continue
-            if (apps.none { it.first == pkg }) apps.add(pkg to label(ctx, pkg))
-        }
-        apps.sortBy { it.second.lowercase() }
-    } catch (e: Exception) {
-        // no apps
-    }
+    val apps = AppListCache.get(ctx)
 
     val rulesNow = AppRules.all(ctx)
     val usageOk = BlockEngine.usageAllowed(ctx)

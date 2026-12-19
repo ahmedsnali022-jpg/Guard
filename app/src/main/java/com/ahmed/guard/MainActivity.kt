@@ -862,8 +862,24 @@ class MainActivity : ComponentActivity() {
         else -> "Wrong password."
     }
 
+    /**
+     * Reading the phone is binder work: the device policy, the package manager, the
+     * policy read-back. It used to run on the main thread on every change, which is what
+     * hung the app. One background thread does it, and only the assignment comes back.
+     */
+    private val loader = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var reloadQueued = false
+
     private fun reload() {
-        state = loadState(this)
+        if (reloadQueued) return
+        reloadQueued = true
+        loader.execute {
+            val fresh = runCatching { loadState(this) }.getOrNull()
+            runOnUiThread {
+                reloadQueued = false
+                if (fresh != null) state = fresh
+            }
+        }
     }
 
     private fun canEdit(): Boolean =
