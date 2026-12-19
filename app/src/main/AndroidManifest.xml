@@ -74,6 +74,8 @@
         <receiver
             android:name=".GuardAdmin"
             android:exported="true"
+            android:label="@string/app_name"
+            android:description="@string/admin_description"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
             <meta-data
                 android:name="android.app.device_admin"

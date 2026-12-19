@@ -221,13 +221,17 @@ object Policy {
         // Play updates, which is why the 15 minute window exists.
         // Two ways to the same restriction: the explicit Block all installs row, and
         // the New apps choice set to Block. Either one makes Android refuse the install.
-        val blockStore = (
-            Store.bool(ctx, Store.BLOCK_ALL_INSTALLS) ||
-                Store.newAppAction(ctx) == Store.NEW_APP_BLOCK
-            ) && !windowOpen
+        val blockStore = Store.bool(ctx, Store.BLOCK_ALL_INSTALLS) && !windowOpen
         restrict(dpm, admin, UserManager.DISALLOW_INSTALL_APPS, blockStore)
         if (!blockStore) takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_APPS)
         if (windowOpen) InstallWindow.schedule(ctx, Store.installWindowUntil(ctx))
+        // The admin from the app this one replaced can still be active after the
+        // transfer. It is not the owner any more, and while it is there Android can name
+        // it in its own dialogs and in Settings. One owner, one admin record.
+        runCatching {
+            val previous = ComponentName("app.plucky.dpc", "app.plucky.dpc.PluckyDAR")
+            if (dpm.isAdminActive(previous)) dpm.removeActiveAdmin(previous)
+        }
         // Nothing should be blocked from installing: clear anything an earlier
         // owner left, including its admin record if it is still holding a block.
         if (!blockStore && !blockSideload) runCatching { clearInheritedBlocks(ctx) }
@@ -722,6 +726,35 @@ object Policy {
             "Android refused: ${e.javaClass.simpleName}" + if (why != null) ": $why" else ""
         }
     }
+
+    /**
+     * Every switch whose off direction leaves the phone less protected. It is the one list:
+     * a switch added later either goes in here, or it is a switch whose off costs nothing.
+     * Turning any of these ON is never gated.
+     */
+    private val GATED_OFF = setOf(
+        Store.ENABLED,
+        Store.DNS_FILTER,
+        Store.VPN_LOCK,
+        Store.DNS_LOCK,
+        Store.VPN_LOCKDOWN,
+        Store.FULL_TUNNEL,
+        Store.BLOCK_ALL_INSTALLS,
+        Store.BLOCK_SIDELOAD,
+        Store.HIDE_STORES,
+        Store.BLOCK_ALL_UNINSTALL,
+        Store.BLOCK_APPS_CONTROL,
+        Store.BLOCK_USERS,
+        Store.BLOCK_SAFE_MODE,
+        Store.BLOCK_FACTORY_RESET,
+        Store.BLOCK_DEV_OPTIONS,
+        Store.BLOCK_TETHERING,
+        Store.BLOCK_CLOCK,
+        Store.HIDE_BLOCKED,
+    )
+
+    /** Turning this switch off needs the password. */
+    fun gatedOff(key: String): Boolean = key in GATED_OFF
 
     fun stateOf(ctx: Context, key: String): Enforced {
         if (!isDeviceOwner(ctx)) return Enforced.NEEDS_OWNER

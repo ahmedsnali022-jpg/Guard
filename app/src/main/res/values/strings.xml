@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Device owner</string>
+    <string name="admin_description">Keeps the DNS shield, the network rules and the locks on this phone.</string>
 
     <string name="owner_yes">Device owner</string>
     <string name="owner_no">Not device owner</string>
@@ -371,6 +372,11 @@
     <string name="new_apps_lock_sub">Lock: a new app is suspended within seconds</string>
     <string name="new_apps_remove_sub">Remove: a new app is uninstalled within seconds</string>
     <string name="new_apps_hint">One choice for every app that arrives. Block refuses the install itself, which also refuses Play updates, so the row below opens installs for fifteen minutes when you need to update something. Lock keeps the app installed but unable to run. Remove uninstalls it. Apps already on the phone are not touched.</string>
+    <string name="off_needs_password">Turning this off needs the password.</string>
+    <string name="install_build_title">Install a build</string>
+    <string name="install_build_sub">Pick the APK and Guard installs it itself</string>
+    <string name="install_build_action">Install</string>
+    <string name="install_build_hint">Guard checks the file is its own app and signed with its own key, then installs it through Android. The install block is lifted only for the seconds the install takes and comes back on by itself.</string>
     <string name="allow_installs_title">Allow installs for 15 minutes</string>
     <string name="allow_installs_sub">Closed. Installs and updates are refused right now.</string>
     <string name="allow_installs_left">Open, %1$d minutes left</string>

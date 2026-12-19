@@ -44,6 +44,10 @@ class MainActivity : ComponentActivity() {
 
     private var state: GuardState by mutableStateOf(GuardState())
 
+    /** Set while the password prompt is up, holding the action it is guarding. */
+    private var pendingOff: (() -> Unit)? = null
+    private var askPassword by mutableStateOf(false)
+
     /** Last crash, read once at launch; shown over the home screen. */
     private var crashText by mutableStateOf<String?>(null)
 
@@ -127,6 +131,25 @@ class MainActivity : ComponentActivity() {
                         importMessage = null
                     }
                 }
+                if (askPassword) {
+                    com.ahmed.guard.ui.PasswordPromptDialog(
+                        onDismiss = {
+                            askPassword = false
+                            pendingOff = null
+                        },
+                        onConfirm = { password ->
+                            val problem = checkPassword(password)
+                            if (problem == null) {
+                                askPassword = false
+                                val action = pendingOff
+                                pendingOff = null
+                                action?.invoke()
+                                reload()
+                            }
+                            problem
+                        },
+                    )
+                }
                 when (screen) {
                     Screen.HOME -> GuardScreen(
                         state = state,
@@ -140,7 +163,7 @@ class MainActivity : ComponentActivity() {
                             result
                         },
                         onToggle = { key, value ->
-                            if (canEdit()) {
+                            if (canEdit()) guarded(!value) {
                                 // The shield runs as the VPN, and its lock belongs to it:
                                 // both mean this app is the one in the always-on slot.
                                 if ((key == Store.DNS_FILTER || key == Store.VPN_LOCK) && value) {
@@ -189,7 +212,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onToggleProtected = { pkg, on ->
-                            if (canEdit()) {
+                            if (canEdit()) guarded(!on) {
                                 if (on) Store.protect(this, pkg) else Store.unprotect(this, pkg)
                                 Policy.apply(this)
                                 reload()
@@ -315,7 +338,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onToggleBlocked = { pkg, on ->
-                            if (canEdit()) {
+                            if (canEdit()) guarded(!on) {
                                 if (on) Store.block(this, pkg) else Store.unblock(this, pkg)
                                 Policy.apply(this)
                                 reload()
@@ -431,7 +454,7 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         editable = canEdit(),
                         onToggle = { key, value ->
-                            if (canEdit()) {
+                            if (canEdit()) guarded(!value) {
                                 if ((key == Store.DNS_FILTER || key == Store.VPN_LOCK) && value) {
                                     claimSlot()
                                 }
@@ -451,7 +474,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onToggleSkip = { pkg ->
-                            if (canEdit()) {
+                            if (canEdit()) guarded(pkg !in state.filterSkip) {
                                 Store.toggleFilterSkip(this, pkg)
                                 // The per-app list is fixed when the tunnel is made, so the
                                 // filter is rebuilt with the new list at once.
@@ -471,7 +494,7 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         editable = canEdit(),
                         onToggle = { key, value ->
-                            if (canEdit()) {
+                            if (canEdit()) guarded(!value) {
                                 Store.setBool(this, key, value)
                                 Policy.apply(this)
                                 reload()
@@ -486,7 +509,7 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         editable = canEdit(),
                         onToggle = { key, value ->
-                            if (canEdit()) {
+                            if (canEdit()) guarded(!value) {
                                 Store.setBool(this, key, value)
                                 Policy.apply(this)
                                 reload()
@@ -665,7 +688,8 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onDelete = { rule ->
-                            if (canEdit()) {
+                            // Removing a block makes the phone less protected; adding one is free.
+                            if (canEdit()) guarded(rule.action == Action.BLOCK) {
                                 Rules.remove(this, rule)
                                 reload()
                             }
@@ -811,6 +835,31 @@ class MainActivity : ComponentActivity() {
             Store.setVpnPackage(this, packageName)
             Policy.setVpnTarget(this, packageName)
         }
+    }
+
+    /**
+     * The one place a weaker setting is committed. Turning protection on is free and
+     * instant; turning it off costs the password, through the same lock the rest of the
+     * app uses. Every switch and every removal goes through here, so a control added
+     * later cannot quietly skip it.
+     */
+    private fun guarded(weakens: Boolean, action: () -> Unit) {
+        if (!weakens || !Pin.isSet(this)) {
+            action()
+            reload()
+            return
+        }
+        pendingOff = action
+        askPassword = true
+    }
+
+    /** What the password prompt answers: null when the password was right. */
+    private fun checkPassword(text: String): String? = when (val r = Pin.check(this, text)) {
+        is Pin.Result.Ok -> null
+        is Pin.Result.Wait -> "Too many tries. Try again in ${r.minutes} minutes."
+        is Pin.Result.Wrong -> if (r.left > 0) "Wrong password. ${r.left} tries left." else "Wrong password."
+        Pin.Result.NotSet -> null
+        else -> "Wrong password."
     }
 
     private fun reload() {

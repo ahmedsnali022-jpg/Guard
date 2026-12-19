@@ -81,7 +81,6 @@ val NETWORK_KEYS = listOf(Store.VPN_LOCK, Store.DNS_LOCK, Store.DNS_FILTER)
 val INSTALL_KEYS = listOf(
     Store.BLOCK_ALL_INSTALLS,
     Store.BLOCK_SIDELOAD,
-    Store.BLOCK_STORE_INSTALLS,
     Store.HIDE_STORES,
     Store.BLOCK_ALL_UNINSTALL,
     Store.BLOCK_APPS_CONTROL,
@@ -95,12 +94,6 @@ val SWITCHES = listOf(
         Store.BLOCK_ALL_INSTALLS,
         R.string.sw_block_all_installs,
         R.string.sw_block_all_installs_desc,
-        defaultOn = false,
-    ),
-    SwitchRow(
-        Store.BLOCK_STORE_INSTALLS,
-        R.string.sw_block_store_installs,
-        R.string.sw_block_store_installs_desc,
         defaultOn = false,
     ),
     SwitchRow(Store.HIDE_STORES, R.string.sw_hide_stores, R.string.sw_hide_stores_desc),
@@ -658,35 +651,6 @@ private fun Content(
         }
         item {
             ActionRow(
-                label = stringResource(R.string.new_apps_title),
-                sub = when (state.newAppAction) {
-                    Store.NEW_APP_OFF -> stringResource(R.string.new_apps_off_sub)
-                    Store.NEW_APP_BLOCK -> stringResource(R.string.new_apps_block_sub)
-                    Store.NEW_APP_REMOVE -> stringResource(R.string.new_apps_remove_sub)
-                    else -> stringResource(R.string.new_apps_lock_sub)
-                },
-                info = stringResource(R.string.new_apps_hint),
-                action = stringResource(R.string.change),
-                enabled = editable,
-                onClick = onPickNewAppAction,
-            )
-        }
-        if (state.newAppAction == Store.NEW_APP_BLOCK || state.values[Store.BLOCK_ALL_INSTALLS] == true) {
-            item {
-                val left = state.installWindowMinutes
-                ActionRow(
-                    label = stringResource(R.string.allow_installs_title),
-                    sub = if (left > 0) stringResource(R.string.allow_installs_left, left)
-                    else stringResource(R.string.allow_installs_sub),
-                    info = stringResource(R.string.allow_installs_hint),
-                    action = stringResource(R.string.allow_installs_action),
-                    enabled = editable,
-                    onClick = onOpenInstallWindow,
-                )
-            }
-        }
-        item {
-            ActionRow(
                 label = stringResource(R.string.section_blocked),
                 sub = stringResource(
                     R.string.blocked_summary,
@@ -1038,6 +1002,14 @@ internal fun SwitchCard(
                     Policy.Enforced.PAUSED -> stringResource(R.string.enforced_paused) to Accent
                     Policy.Enforced.NO -> stringResource(R.string.not_enforced) to TextDim
                 }
+                if (value && Policy.gatedOff(row.key)) {
+                    // Said on the row itself, so the prompt is never a surprise.
+                    Text(
+                        stringResource(R.string.off_needs_password),
+                        color = TextDim,
+                        fontSize = 12.sp,
+                    )
+                }
                 Text(
                     statusText,
                     color = androidx.compose.animation.animateColorAsState(
@@ -1226,7 +1198,7 @@ private fun MechanismRow(
 
 /** Asks for the password before a step that loosens protection. */
 @Composable
-private fun PasswordPromptDialog(
+internal fun PasswordPromptDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> String?,
 ) {

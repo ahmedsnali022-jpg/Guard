@@ -24,14 +24,16 @@ object NewApps {
 
     fun action(ctx: Context): String = Store.newAppAction(ctx)
 
-    /** The New apps choice actually does something to an arriving app. */
-    fun newAppsActive(ctx: Context): Boolean {
-        val current = action(ctx)
-        return current == Store.NEW_APP_LOCK || current == Store.NEW_APP_REMOVE
-    }
+    /**
+     * Nothing to watch any more. Installs are refused by the device owner restriction
+     * before they happen, and the window is the only way in, so an app that arrives is
+     * one he meant to install. The machinery below stays because the uninstall result
+     * path and the log still read it, but no switch turns it on.
+     */
+    fun newAppsActive(ctx: Context): Boolean = false
 
-    /** The store-only row: stop a new app that came from a store, let updates through. */
-    fun storeRow(ctx: Context): Boolean = Store.bool(ctx, Store.BLOCK_STORE_INSTALLS, false)
+    /** The store row is gone: it was a watcher, and the install block replaced it. */
+    fun storeRow(ctx: Context): Boolean = false
 
     /** The watcher has work to do: an arriving app is locked, removed, or a store install is caught. */
     fun watching(ctx: Context): Boolean = newAppsActive(ctx) || storeRow(ctx)
