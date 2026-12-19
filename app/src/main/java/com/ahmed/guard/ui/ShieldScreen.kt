@@ -38,6 +38,12 @@ import com.ahmed.guard.Upstream
  * DNS Shield, inside the app: the DNS address he types, the apps that pass through it with a
  * switch each, and the lock question at the very end. Nothing else on this screen.
  */
+/**
+ * The row for a key, or null. Never a bare first{} on SWITCHES: 1.9.14 removed a row and
+ * left a lookup behind, and the screen died with NoSuchElementException when it opened.
+ */
+private fun rowFor(key: String): SwitchRow? = SWITCHES.firstOrNull { it.key == key }
+
 @Composable
 fun ShieldScreen(
     state: GuardState,
@@ -68,12 +74,16 @@ fun ShieldScreen(
         ScreenHeader(stringResource(R.string.shield_screen_title), onBack)
         LazyColumn(Modifier.fillMaxWidth()) {
             item {
-                SwitchCard(
-                    row = SWITCHES.first { it.key == Store.DNS_FILTER },
-                    state = state,
-                    editable = editable,
-                    onToggle = onToggle,
-                )
+                // The layer row. Looked up safely: 1.9.14 renamed this row to SHIELD_ON
+                // and left a bare first{} behind, which killed the app on this screen.
+                rowFor(Store.SHIELD_ON)?.let { row ->
+                    SwitchCard(
+                        row = row,
+                        state = state,
+                        editable = editable,
+                        onToggle = onToggle,
+                    )
+                }
             }
             // One line of feedback: is it running, and if not, what is in the way.
             item {
@@ -161,12 +171,14 @@ fun ShieldScreen(
                 FlatDivider()
             }
             item {
-                SwitchCard(
-                    row = SWITCHES.first { it.key == Store.VPN_LOCK },
-                    state = state,
-                    editable = editable,
-                    onToggle = onToggle,
-                )
+                rowFor(Store.VPN_LOCK)?.let { row ->
+                    SwitchCard(
+                        row = row,
+                        state = state,
+                        editable = editable,
+                        onToggle = onToggle,
+                    )
+                }
             }
             item { Spacer(Modifier.heightIn(min = 28.dp)) }
         }
@@ -460,8 +472,9 @@ fun AdvancedScreen(
                 }
             }
             item {
-                SwitchCard(
-                    row = SWITCHES.first { it.key == Store.VPN_LOCKDOWN },
+                rowFor(Store.VPN_LOCKDOWN)?.let { row ->
+                  SwitchCard(
+                    row = row,
                     state = state,
                     editable = editable,
                     onToggle = { key, value ->
@@ -472,7 +485,8 @@ fun AdvancedScreen(
                             onToggle(key, value)
                         }
                     },
-                )
+                  )
+                }
             }
             if (lockdownError) {
                 item {
@@ -485,12 +499,14 @@ fun AdvancedScreen(
                 }
             }
             item {
-                SwitchCard(
-                    row = SWITCHES.first { it.key == Store.FULL_TUNNEL },
-                    state = state,
-                    editable = editable,
-                    onToggle = onToggle,
-                )
+                rowFor(Store.FULL_TUNNEL)?.let { row ->
+                    SwitchCard(
+                        row = row,
+                        state = state,
+                        editable = editable,
+                        onToggle = onToggle,
+                    )
+                }
             }
             if (state.values[Store.FULL_TUNNEL] == true) {
                 item {
