@@ -1077,6 +1077,12 @@ private fun SwitchCard(
                         enforced == Policy.Enforced.YES
                 ) {
                     stringResource(R.string.auto_remove_watching) to Good
+                } else if (row.key == Store.VPN_LOCKDOWN && enforced == Policy.Enforced.YES) {
+                    // Never green: with a DNS-only filter, lockdown stops the rest of the
+                    // internet the moment the filter stops. The row must say the cost.
+                    stringResource(R.string.lockdown_warning) to Accent
+                } else if (row.key == Store.VPN_LOCKDOWN && value && enforced != Policy.Enforced.YES) {
+                    stringResource(R.string.lockdown_off_notice) to TextDim
                 } else when (enforced) {
                     Policy.Enforced.YES -> stringResource(R.string.enforced) to Good
                     Policy.Enforced.NOT_GUARDS -> stringResource(R.string.enforced_elsewhere) to Accent
@@ -1635,6 +1641,13 @@ private fun StatusBlock(state: GuardState) {
                 else -> stringResource(R.string.status_not_needed)
             },
             info = stringResource(R.string.info_background),
+        )
+        StatusRow(
+            label = stringResource(R.string.status_admin_service),
+            value = if (com.ahmed.guard.GuardAdminService.bound) stringResource(R.string.admin_bound)
+            else stringResource(R.string.admin_unbound),
+            info = stringResource(R.string.info_admin_service),
+            valueColor = if (com.ahmed.guard.GuardAdminService.bound) Good else Accent,
         )
         StatusRow(
             label = stringResource(R.string.status_list),

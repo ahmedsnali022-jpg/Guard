@@ -248,6 +248,12 @@
     <string name="info_battery">unrestricted means Android will not freeze Guard in the background, which is what keeps an install from slipping past while the phone sleeps. restricted means XOS may stop it. Allow opens the system dialog; only the phone can grant it.</string>
     <string name="status_onphone">On the phone</string>
     <string name="onphone_value">%1$d restrictions · checked %2$s</string>
+    <string name="lockdown_warning">on: cuts the rest of the internet when the filter stops</string>
+    <string name="lockdown_off_notice">not set: this filter carries DNS only</string>
+    <string name="status_admin_service">Held by Android</string>
+    <string name="admin_bound">bound</string>
+    <string name="admin_unbound">not bound</string>
+    <string name="info_admin_service">A device owner can declare a service the system keeps bound for as long as the phone is running. bound means Android is holding that connection, which keeps this app out of the idle bucket and lets it receive the install broadcast in the background. not bound means the system has not bound it yet, which usually clears by itself after a reboot or a policy apply.</string>
     <string name="status_list">Phone-wide list</string>
     <string name="info_list">The block list the DNS filter answers from: the same table SafeWeb ships, 1.88 million domains, hashed and sorted, memory-mapped so it costs no memory worth counting. A hit returns NXDOMAIN for every app, whether or not any app is on screen.</string>
     <string name="status_survives">Without the app</string>

@@ -50,6 +50,19 @@
                 android:value="true" />
         </service>
 
+        <!-- The connection Android holds for a device owner. The system finds it by
+             this action and keeps it bound while the phone runs, which is what keeps
+             this process alive and out of the idle bucket. Only the system holds
+             BIND_DEVICE_ADMIN, so nothing else can bind it. -->
+        <service
+            android:name=".GuardAdminService"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_SERVICE" />
+            </intent-filter>
+        </service>
+
         <!-- Keeps app rules checked in the background. systemExempted is the
              type Android 14+ offers to device owner apps for exactly this. -->
         <service

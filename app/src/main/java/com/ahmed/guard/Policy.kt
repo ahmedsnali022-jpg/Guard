@@ -101,8 +101,12 @@ object Policy {
             } catch (e: Exception) {
                 false
             }
-            // Lockdown is only ever set together with a named app, never on its own.
-            val desired = Store.bool(ctx, Store.VPN_LOCKDOWN, false) && target.isNotBlank()
+            // Lockdown is never set while the filter is DNS-only: with this tunnel
+            // carrying nothing but DNS, lockdown cuts every other connection the moment
+            // the filter stops, which is not a protection anyone can live with. The
+            // switch stays on the screen and says so; a full tunnel is what would make it
+            // safe, and that is not built.
+            val desired = false
             when {
                 // Off: give the slot back.
                 !want -> if (current != null) dpm.setAlwaysOnVpnPackage(admin, null, false)
@@ -742,22 +746,20 @@ object Policy {
         val admin = admin(ctx)
         val um = ctx.getSystemService(UserManager::class.java)
         return when (key) {
+            // The slot is pinned when the phone names this app as its always-on VPN and
+            // the setting cannot be changed. Lockdown is its own row and its own value;
+            // folding it in here made this row read "not enforced" while the phone was
+            // doing exactly what the switch said.
             Store.VPN_LOCK -> if (Store.vpnLockOnly(ctx)) {
-                !dpm.isAlwaysOnVpnLockdownEnabled(admin) &&
-                    um.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
+                um.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
             } else {
                 dpm.getAlwaysOnVpnPackage(admin) == Store.vpnPackage(ctx) &&
-                    !dpm.isAlwaysOnVpnLockdownEnabled(admin) &&
                     um.hasUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
             }
-            Store.DNS_LOCK -> if (Store.dnsLockOnly(ctx)) {
-                um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
-            } else {
-                dpm.getGlobalPrivateDnsMode(admin) ==
-                    DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
-                    dpm.getGlobalPrivateDnsHost(admin) == Store.dnsHost(ctx) &&
-                    um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
-            }
+            // The lock is in force when the phone refuses to let Private DNS be changed,
+            // whatever the mode happens to be. The address itself has its own row, read
+            // live, so this row can never claim an address that is not set.
+            Store.DNS_LOCK -> um.hasUserRestriction(UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
             // Lockdown is real only when the phone holds a named app and says it is on.
             Store.VPN_LOCKDOWN ->
                 dpm.getAlwaysOnVpnPackage(admin) != null &&
