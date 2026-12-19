@@ -98,6 +98,18 @@ fun RulesScreen(
                 FlatDivider()
             }
 
+            if (global) {
+                // The one thing he will ask about, said once and in his order.
+                item {
+                    Text(
+                        stringResource(R.string.rules_precedence),
+                        color = TextDim,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
+                }
+            }
+
             if (allRules.isNotEmpty() && !dnsLocked) {
                 // The rules exist and Private DNS can still be changed, so they can be
                 // bypassed from Settings. One line and one button, nothing more.
@@ -183,6 +195,43 @@ fun RulesScreen(
 
             if (global) {
                 items(rules) { rule -> RuleRow(rule, editable, onDelete) }
+
+                // Per app: the same list, narrowed to one app. A rule here beats the one
+                // above whenever both match.
+                item { SectionLabel(stringResource(R.string.rules_per_app)) }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SmallButton(stringResource(R.string.choose_app), { picking = true }, editable)
+                    }
+                }
+                if (perApp.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(R.string.rules_app_empty),
+                            color = TextDim,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                items(perApp.keys.toList()) { pkg ->
+                    val list = perApp[pkg].orEmpty()
+                    ListRow(
+                        title = apps.firstOrNull { it.first == pkg }?.second ?: pkg,
+                        subtitle = pkg,
+                        onClick = { onOpenApp(pkg) },
+                        trailing = {
+                            Text(
+                                pluralStringResource(R.plurals.rule_entries, list.size, list.size),
+                                color = TextDim,
+                                fontSize = 13.sp,
+                            )
+                        },
+                    )
+                }
             } else {
                 items(perApp.keys.toList()) { pkg ->
                     val list = perApp[pkg].orEmpty()

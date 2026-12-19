@@ -219,7 +219,12 @@ object Policy {
 
         // 4. Block: the one value that stops installs themselves. It also stops
         // Play updates, which is why the 15 minute window exists.
-        val blockStore = Store.newAppAction(ctx) == Store.NEW_APP_BLOCK && !windowOpen
+        // Two ways to the same restriction: the explicit Block all installs row, and
+        // the New apps choice set to Block. Either one makes Android refuse the install.
+        val blockStore = (
+            Store.bool(ctx, Store.BLOCK_ALL_INSTALLS) ||
+                Store.newAppAction(ctx) == Store.NEW_APP_BLOCK
+            ) && !windowOpen
         restrict(dpm, admin, UserManager.DISALLOW_INSTALL_APPS, blockStore)
         if (!blockStore) takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_APPS)
         if (windowOpen) InstallWindow.schedule(ctx, Store.installWindowUntil(ctx))
@@ -802,6 +807,7 @@ object Policy {
 
     private fun userRestrictionFor(key: String): String = when (key) {
         Store.BLOCK_SIDELOAD -> UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES
+        Store.BLOCK_ALL_INSTALLS -> UserManager.DISALLOW_INSTALL_APPS
         Store.BLOCK_USERS -> UserManager.DISALLOW_ADD_USER
         Store.BLOCK_SAFE_MODE -> UserManager.DISALLOW_SAFE_BOOT
         Store.BLOCK_FACTORY_RESET -> UserManager.DISALLOW_FACTORY_RESET

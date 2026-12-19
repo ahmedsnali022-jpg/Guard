@@ -79,6 +79,7 @@ class SwitchRow(
 
 val NETWORK_KEYS = listOf(Store.VPN_LOCK, Store.DNS_LOCK, Store.DNS_FILTER)
 val INSTALL_KEYS = listOf(
+    Store.BLOCK_ALL_INSTALLS,
     Store.BLOCK_SIDELOAD,
     Store.BLOCK_STORE_INSTALLS,
     Store.HIDE_STORES,
@@ -90,6 +91,12 @@ val SWITCHES = listOf(
     SwitchRow(Store.VPN_LOCK, R.string.sw_vpn_lock, R.string.sw_vpn_lock_desc),
     SwitchRow(Store.DNS_LOCK, R.string.sw_dns_lock, R.string.sw_dns_lock_desc),
     SwitchRow(Store.BLOCK_SIDELOAD, R.string.sw_block_sideload, R.string.sw_block_sideload_desc),
+    SwitchRow(
+        Store.BLOCK_ALL_INSTALLS,
+        R.string.sw_block_all_installs,
+        R.string.sw_block_all_installs_desc,
+        defaultOn = false,
+    ),
     SwitchRow(
         Store.BLOCK_STORE_INSTALLS,
         R.string.sw_block_store_installs,
@@ -243,13 +250,21 @@ fun dnsWarning(mode: String, host: String, locked: Boolean): String? =
         null
     }
 
-/** The one line the shield row on the home screen carries. */
+/** The one line the DNS Shield row on the home screen carries. */
 fun shieldRowSub(state: GuardState): String = when {
     state.filterRunning && state.upstream.isNotEmpty() -> "On, DNS ${state.upstream}"
     state.filterRunning -> "On, the network's own DNS"
     state.vpnCurrent == null -> "Off, nothing holds the VPN"
-    state.vpnCurrent != null -> "Off, ${state.vpnHolderLabel()} holds the VPN"
-    else -> "Off"
+    else -> "Off, ${state.vpnHolderLabel()} holds the VPN"
+}
+
+/** And the one the Network row carries: the two locks, nothing else. */
+fun netRowSub(state: GuardState): String = when {
+    state.values[Store.DNS_LOCK] == true && state.values[Store.VPN_LOCK] == true ->
+        "DNS locked, VPN locked"
+    state.values[Store.DNS_LOCK] == true -> "DNS locked"
+    state.values[Store.VPN_LOCK] == true -> "VPN locked"
+    else -> "Both unlocked"
 }
 
 /** Installed apps that can hold the always-on VPN slot: Guard first, then every VpnService. */
@@ -442,7 +457,8 @@ fun GuardScreen(
     onToggleFilterSkip: (String) -> Unit = {},
     onOpenLog: () -> Unit,
     onOpenShield: () -> Unit = {},
-    onOpenNetRules: () -> Unit = {},
+    onOpenNetwork: () -> Unit = {},
+    onOpenAdvanced: () -> Unit = {},
     crash: String? = null,
     onCopyCrash: () -> Unit = {},
     onDismissCrash: () -> Unit = {},
@@ -521,7 +537,8 @@ fun GuardScreen(
                 onToggleFilterSkip = onToggleFilterSkip,
                 onOpenLog = onOpenLog,
                 onOpenShield = onOpenShield,
-                onOpenNetRules = onOpenNetRules,
+                onOpenNetwork = onOpenNetwork,
+                onOpenAdvanced = onOpenAdvanced,
                 onSetVpnPackage = onSetVpnPackage,
                 onSetDnsHost = onSetDnsHost,
                 onSetDnsMode = onSetDnsMode,
@@ -567,7 +584,8 @@ private fun Content(
     onToggleFilterSkip: (String) -> Unit = {},
     onOpenLog: () -> Unit,
     onOpenShield: () -> Unit,
-    onOpenNetRules: () -> Unit,
+    onOpenNetwork: () -> Unit,
+    onOpenAdvanced: () -> Unit,
     onSetVpnPackage: (String) -> String?,
     onSetDnsHost: (String) -> Unit,
     onSetDnsMode: (String) -> Unit,
@@ -653,7 +671,7 @@ private fun Content(
                 onClick = onPickNewAppAction,
             )
         }
-        if (state.newAppAction == Store.NEW_APP_BLOCK) {
+        if (state.newAppAction == Store.NEW_APP_BLOCK || state.values[Store.BLOCK_ALL_INSTALLS] == true) {
             item {
                 val left = state.installWindowMinutes
                 ActionRow(
@@ -703,10 +721,10 @@ private fun Content(
             )
         }
 
-        item { SectionLabel(stringResource(R.string.section_shield)) }
+        item { SectionLabel(stringResource(R.string.shield_screen_title)) }
         item {
             ActionRow(
-                label = stringResource(R.string.shield_title),
+                label = stringResource(R.string.shield_screen_title),
                 sub = shieldRowSub(state),
                 info = stringResource(R.string.shield_hint),
                 action = stringResource(R.string.open),
@@ -714,34 +732,27 @@ private fun Content(
                 onClick = onOpenShield,
             )
         }
+
+        item { SectionLabel(stringResource(R.string.net_title)) }
         item {
             ActionRow(
-                label = stringResource(R.string.net_rules_title),
-                sub = vpnChoiceLabel(state),
-                info = stringResource(R.string.net_rules_hint),
+                label = stringResource(R.string.net_title),
+                sub = netRowSub(state),
+                info = stringResource(R.string.net_hint),
                 action = stringResource(R.string.open),
                 enabled = true,
-                onClick = onOpenNetRules,
+                onClick = onOpenNetwork,
             )
         }
 
-        item { SectionLabel(stringResource(R.string.section_blocking)) }
+        item { SectionLabel(stringResource(R.string.rules_global_title)) }
         item {
             ActionRow(
-                label = stringResource(R.string.rules_global_title),
+                label = stringResource(R.string.rules_all_apps),
                 sub = stringResource(R.string.rules_count, state.rules.count { it.scope == null }),
                 action = stringResource(R.string.open),
                 enabled = true,
                 onClick = { onOpenRules(true) },
-            )
-        }
-        item {
-            ActionRow(
-                label = stringResource(R.string.rules_app_title),
-                sub = stringResource(R.string.rules_count, state.rules.count { it.scope != null }),
-                action = stringResource(R.string.open),
-                enabled = true,
-                onClick = { onOpenRules(false) },
             )
         }
         item {
@@ -762,6 +773,15 @@ private fun Content(
             },
         ) { row ->
             SwitchCard(row, state, editable, onToggle)
+        }
+        item {
+            ActionRow(
+                label = stringResource(R.string.advanced_title),
+                sub = stringResource(R.string.advanced_hint),
+                action = stringResource(R.string.open),
+                enabled = true,
+                onClick = onOpenAdvanced,
+            )
         }
         item {
             ActionRow(

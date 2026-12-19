@@ -1,6 +1,5 @@
 package com.ahmed.guard.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,8 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -31,16 +30,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmed.guard.Policy
+import com.ahmed.guard.R
 import com.ahmed.guard.Store
 import com.ahmed.guard.Upstream
-import com.ahmed.guard.R
 
 /**
- * The shield: one small tool that does what DNS Shield did. The DNS he wants, the apps
- * that go through it, it runs as the VPN, and it can be locked so nobody changes it.
- *
- * Everything else about the network (always-on, Lockdown, Private DNS) lives on its own
- * screen, because those are device owner rules, not part of the shield.
+ * DNS Shield, inside the app: the DNS address he types, the apps that pass through it with a
+ * switch each, and the lock question at the very end. Nothing else on this screen.
  */
 @Composable
 fun ShieldScreen(
@@ -49,49 +45,42 @@ fun ShieldScreen(
     onToggle: (String, Boolean) -> Unit,
     onSetUpstream: (String) -> Unit,
     onToggleSkip: (String) -> Unit,
-    onOpenNetworkRules: () -> Unit,
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var showDns by remember { mutableStateOf(false) }
-    var showApps by remember { mutableStateOf(false) }
     val running = state.filterRunning
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenHeader(stringResource(R.string.shield_title), onBack)
-        LazyColumn(Modifier.fillMaxWidth()) {
-            item {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(
-                        stringResource(if (running) R.string.shield_state_on else R.string.shield_state_off),
-                        color = if (running) Good else Danger,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    val line = when {
-                        running -> stringResource(
-                            R.string.shield_state_on_line,
-                            if (state.upstream.isEmpty()) stringResource(R.string.shield_dns_auto)
-                            else state.upstream,
-                        )
-                        state.vpnCurrent == null -> stringResource(R.string.vpn_filter_no_slot)
-                        state.vpnCurrent != ctx.packageName ->
-                            stringResource(R.string.vpn_filter_other_app, state.vpnHolderLabel())
-                        else -> stringResource(R.string.vpn_filter_down)
+    val apps = remember(state.installedApps) {
+        state.installedApps.sortedWith(
+            compareBy(
+                {
+                    when {
+                        it.first.contains("smartcookie") -> 0
+                        it.first.contains("safeweb") -> 0
+                        else -> 1
                     }
-                    Text(
-                        line,
-                        color = if (running) TextDim else Danger,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
+                },
+                { it.second.lowercase() },
+            )
+        )
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        ScreenHeader(stringResource(R.string.shield_screen_title), onBack)
+        LazyColumn(Modifier.fillMaxWidth()) {
+            // One line of feedback: is it running, and if not, what is in the way.
             item {
-                SwitchCard(
-                    row = SWITCHES.first { it.key == Store.DNS_FILTER },
-                    state = state,
-                    editable = editable,
-                    onToggle = onToggle,
+                val line = when {
+                    running -> stringResource(R.string.shield_running_line)
+                    state.vpnCurrent == null -> stringResource(R.string.vpn_filter_no_slot)
+                    state.vpnCurrent != ctx.packageName ->
+                        stringResource(R.string.vpn_filter_other_app, state.vpnHolderLabel())
+                    else -> stringResource(R.string.vpn_filter_down)
+                }
+                Text(
+                    line,
+                    color = if (running) Good else Danger,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
             item {
@@ -105,16 +94,51 @@ fun ShieldScreen(
                     onClick = { showDns = true },
                 )
             }
+            Policy.upstreamNotice?.let { note ->
+                item {
+                    Text(
+                        note,
+                        color = Danger,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                }
+            }
             item {
-                ActionRow(
-                    label = stringResource(R.string.shield_apps_row),
-                    sub = if (state.filterSkip.isEmpty()) stringResource(R.string.shield_apps_all)
-                    else stringResource(R.string.shield_apps_some, state.filterSkip.size),
-                    info = stringResource(R.string.shield_apps_hint),
-                    action = stringResource(R.string.change),
-                    enabled = editable,
-                    onClick = { showApps = true },
-                )
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                    Text(
+                        stringResource(R.string.shield_apps_row),
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        stringResource(R.string.shield_apps_note),
+                        color = TextDim,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+            items(apps) { app ->
+                val pkg = app.first
+                val through = pkg !in state.filterSkip
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(app.second, color = Color.White, fontSize = 16.sp)
+                        Text(pkg, color = TextDim, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.padding(horizontal = 4.dp))
+                    PillSwitch(
+                        checked = through,
+                        enabled = editable,
+                        onChange = { onToggleSkip(pkg) },
+                    )
+                }
+                FlatDivider()
             }
             item {
                 SwitchCard(
@@ -122,33 +146,6 @@ fun ShieldScreen(
                     state = state,
                     editable = editable,
                     onToggle = onToggle,
-                )
-            }
-            Policy.upstreamNotice?.let { note ->
-                item {
-                    Text(
-                        note,
-                        color = Danger,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            item {
-                Text(
-                    stringResource(R.string.shield_footnote),
-                    color = TextDim,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
-            item {
-                ActionRow(
-                    label = stringResource(R.string.net_rules_title),
-                    sub = netRulesSummary(state),
-                    action = stringResource(R.string.open),
-                    enabled = true,
-                    onClick = onOpenNetworkRules,
                 )
             }
             item { Spacer(Modifier.heightIn(min = 28.dp)) }
@@ -165,21 +162,6 @@ fun ShieldScreen(
             onDismiss = { showDns = false },
         )
     }
-    if (showApps) {
-        ShieldAppsDialog(
-            apps = state.installedApps,
-            skipped = state.filterSkip,
-            onToggle = onToggleSkip,
-            onDismiss = { showApps = false },
-        )
-    }
-}
-
-/** What the device owner rules say the VPN slot holds, in one short line. */
-fun netRulesSummary(state: GuardState): String = when {
-    state.vpnChoice == "" -> "No app is chosen for the always-on VPN"
-    state.vpnChoice == "lock" -> "The slot is frozen as it is"
-    else -> state.vpnApps.firstOrNull { it.first == state.vpnChoice }?.second ?: state.vpnChoice
 }
 
 @Composable
@@ -280,74 +262,66 @@ private val DNS_CHOICES = listOf(
 )
 
 /**
- * One list, both directions: every app is here, and each row says plainly whether it goes
- * through the shield or straight to the network. Android allows one list, so the stored
- * shape is the shorter one (who skips), and the row wording carries the meaning.
+ * The Network section: two locks, and nothing else. Neither holds a value of its own; both
+ * freeze what the phone already has, which he sets in the phone's own settings.
  */
 @Composable
-private fun ShieldAppsDialog(
-    apps: List<Pair<String, String>>,
-    skipped: Set<String>,
-    onToggle: (String) -> Unit,
-    onDismiss: () -> Unit,
+fun NetworkScreen(
+    state: GuardState,
+    editable: Boolean,
+    onToggle: (String, Boolean) -> Unit,
+    onLockDnsOnly: () -> Unit,
+    onLockVpnOnly: () -> Unit,
+    onBack: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.shield_apps_title)) },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                Text(
-                    stringResource(R.string.shield_apps_explain),
-                    color = TextDim,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(bottom = 10.dp),
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        ScreenHeader(stringResource(R.string.net_title), onBack)
+        LazyColumn(Modifier.fillMaxWidth()) {
+            item {
+                SwitchCard(
+                    row = SwitchRow(
+                        Store.DNS_LOCK,
+                        R.string.net_lock_dns,
+                        R.string.net_lock_dns_desc,
+                        defaultOn = false,
+                    ),
+                    state = state,
+                    editable = editable,
+                    onToggle = { key, value ->
+                        // Freeze the DNS as it is; no host is written from here.
+                        if (value) onLockDnsOnly()
+                        onToggle(key, value)
+                    },
                 )
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    val ordered = apps.sortedWith(
-                        compareBy(
-                            {
-                                when {
-                                    it.first.contains("smartcookie") -> 0
-                                    it.first.contains("safeweb") -> 0
-                                    else -> 1
-                                }
-                            },
-                            { it.second.lowercase() },
-                        )
-                    )
-                    for ((pkg, name) in ordered) {
-                        val direct = pkg in skipped
-                        ListRow(
-                            title = name,
-                            subtitle = pkg,
-                            onClick = { onToggle(pkg) },
-                            trailing = {
-                                Text(
-                                    stringResource(
-                                        if (direct) R.string.shield_apps_direct
-                                        else R.string.shield_apps_through
-                                    ),
-                                    color = if (direct) TextDim else Accent,
-                                    fontSize = 12.sp,
-                                )
-                            },
-                        )
-                    }
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-        },
-    )
+            item {
+                SwitchCard(
+                    row = SwitchRow(
+                        Store.VPN_LOCK,
+                        R.string.net_lock_vpn,
+                        R.string.net_lock_vpn_desc,
+                        defaultOn = false,
+                    ),
+                    state = state,
+                    editable = editable,
+                    onToggle = { key, value ->
+                        // Freeze whichever app is in the slot; no app is named from here.
+                        if (value) onLockVpnOnly()
+                        onToggle(key, value)
+                    },
+                )
+            }
+            item { Spacer(Modifier.heightIn(min = 28.dp)) }
+        }
+    }
 }
 
 /**
- * The device owner network rules, on their own screen: which app holds the always-on VPN,
- * Lockdown, the full tunnel, and Private DNS. Nothing here is part of the shield.
+ * The device owner side, kept for the things that have no phone setting of their own: the
+ * always-on app, Lockdown, the full tunnel, and Private DNS.
  */
 @Composable
-fun NetworkRulesScreen(
+fun AdvancedScreen(
     state: GuardState,
     editable: Boolean,
     onToggle: (String, Boolean) -> Unit,
@@ -364,10 +338,10 @@ fun NetworkRulesScreen(
     var showDns by remember { mutableStateOf(false) }
     var vpnError by remember { mutableStateOf<String?>(null) }
     var lockdownError by remember { mutableStateOf(false) }
-    // With the shield locked, the slot is not his to change from here.
+    // With the VPN locked, the slot is not his to change from here.
     val locked = state.values[Store.VPN_LOCK] == true
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenHeader(stringResource(R.string.net_rules_title), onBack)
+        ScreenHeader(stringResource(R.string.advanced_title), onBack)
         LazyColumn(Modifier.fillMaxWidth()) {
             item {
                 ActionRow(
@@ -482,7 +456,7 @@ fun NetworkRulesScreen(
             }
             item {
                 Text(
-                    stringResource(R.string.net_rules_footnote),
+                    stringResource(R.string.advanced_footnote),
                     color = TextDim,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),

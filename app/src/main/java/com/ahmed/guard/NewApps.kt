@@ -51,8 +51,16 @@ object NewApps {
         val newApps = newAppsActive(ctx)
         val storeOnly = storeRow(ctx)
         if (!newApps && !storeOnly) return
-        val snapshot = Store.snapshot(ctx)
-        if (snapshot.isEmpty() || pkg in snapshot) return
+        var snapshot = Store.snapshot(ctx)
+        if (snapshot.isEmpty()) {
+            // No list of what was already here: take it now, with this app left out, so
+            // an app that arrives while Guard has no list is still new. Without this the
+            // app would be written into the list of old ones and never looked at again.
+            val taken = Store.allPackages(ctx) - pkg
+            Store.setSnapshot(ctx, taken)
+            snapshot = taken
+        }
+        if (pkg in snapshot) return
         // One Guard removed is gone. If it comes back, it is new again, so only a
         // package Guard is still holding (suspended) is skipped. Before this, a
         // reinstall of a removed app was never looked at a second time.

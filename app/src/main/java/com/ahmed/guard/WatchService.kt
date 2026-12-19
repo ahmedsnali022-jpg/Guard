@@ -221,7 +221,22 @@ class WatchService : Service() {
         val filter = android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED)
             .apply { addDataScheme("package") }
         val receiver = PackageReceiver()
-        runCatching { registerReceiver(receiver, filter) }.onSuccess { installReceiver = receiver }
+        // Android 14 wants the flag named. A refusal here used to be swallowed, which
+        // left only the 15 second poll; now it is said out loud and the poll carries on.
+        val ok = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                val ignored = registerReceiver(receiver, filter)
+                ignored
+            }
+            true
+        }.getOrElse {
+            Policy.watchError = "Install watcher: ${it.javaClass.simpleName} ${it.message.orEmpty()}".trim()
+            false
+        }
+        if (ok) installReceiver = receiver
     }
 
     /** The screen coming on is when a limited app can come to the front, so look at once. */

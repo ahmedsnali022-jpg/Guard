@@ -23,7 +23,8 @@ import com.ahmed.guard.ui.GuardTheme
 import com.ahmed.guard.ui.LogEntryView
 import com.ahmed.guard.ui.LogScreen
 import com.ahmed.guard.ui.PerAppRulesScreen
-import com.ahmed.guard.ui.NetworkRulesScreen
+import com.ahmed.guard.ui.AdvancedScreen
+import com.ahmed.guard.ui.NetworkScreen
 import com.ahmed.guard.ui.RulesScreen
 import com.ahmed.guard.ui.ShieldScreen
 import com.ahmed.guard.ui.loadState
@@ -37,7 +38,7 @@ object Session {
     var unlocked by mutableStateOf(false)
 }
 
-private enum class Screen { HOME, SHIELD, NETRULES, APPS, PROTECT, RULES, RULES_APP, LOG }
+private enum class Screen { HOME, SHIELD, NETWORK, ADVANCED, APPS, PROTECT, RULES, RULES_APP, LOG }
 
 class MainActivity : ComponentActivity() {
 
@@ -271,7 +272,8 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenLog = { screen = Screen.LOG },
                         onOpenShield = { screen = Screen.SHIELD },
-                        onOpenNetRules = { screen = Screen.NETRULES },
+                        onOpenNetwork = { screen = Screen.NETWORK },
+                        onOpenAdvanced = { screen = Screen.ADVANCED },
                         onSetVpnPackage = { pkg ->
                             when {
                                 !canEdit() -> "Locked. Unlock Device owner to change this."
@@ -462,11 +464,25 @@ class MainActivity : ComponentActivity() {
                                 reload()
                             }
                         },
-                        onOpenNetworkRules = { screen = Screen.NETRULES },
                         onBack = { screen = Screen.HOME },
                     )
 
-                    Screen.NETRULES -> NetworkRulesScreen(
+                    Screen.NETWORK -> NetworkScreen(
+                        state = state,
+                        editable = canEdit(),
+                        onToggle = { key, value ->
+                            if (canEdit()) {
+                                Store.setBool(this, key, value)
+                                Policy.apply(this)
+                                reload()
+                            }
+                        },
+                        onLockDnsOnly = { Store.setDnsLockOnly(this, true) },
+                        onLockVpnOnly = { Store.setVpnLockOnly(this, true) },
+                        onBack = { screen = Screen.HOME },
+                    )
+
+                    Screen.ADVANCED -> AdvancedScreen(
                         state = state,
                         editable = canEdit(),
                         onToggle = { key, value ->

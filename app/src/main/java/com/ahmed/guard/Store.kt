@@ -22,6 +22,9 @@ object Store {
     const val BLOCK_SIDELOAD = "block_sideload"
     /** New apps that arrived from a store, and only those. Off unless he turns it on. */
     const val BLOCK_STORE_INSTALLS = "block_store_installs"
+
+    /** The real block: Android itself refuses every install while this is on. */
+    const val BLOCK_ALL_INSTALLS = "block_all_installs"
     const val BLOCK_USERS = "block_users"
     const val BLOCK_SAFE_MODE = "block_safe_mode"
     const val BLOCK_FACTORY_RESET = "block_factory_reset"
