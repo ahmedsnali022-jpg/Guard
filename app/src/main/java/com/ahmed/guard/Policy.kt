@@ -84,16 +84,10 @@ object Policy {
         runCatching {
             val want = Store.bool(ctx, Store.VPN_LOCK)
             val lockOnly = Store.vpnLockOnly(ctx)
-            // Guard takes the VPN slot itself when its DNS filter is on. Android keeps an
-            // always-on VPN app alive in a way it never keeps an ordinary service alive,
-            // and the filter is the only thing between the phone and an unfiltered DNS.
-            // It happens only while the VPN lock switch is on, and it is visible on the
-            // VPN row and reversible by picking another app there.
-            if (want && !lockOnly && Store.bool(ctx, Store.DNS_FILTER, true) &&
-                Store.vpnPackage(ctx) != pkg
-            ) {
-                Store.setVpnPackage(ctx, pkg)
-            }
+            // No app is ever put in the slot behind his back. Guard taking the slot was
+            // tried and it fought the picker: choosing another app was reverted in the
+            // same call that saved it. The slot is whatever the VPN row says, and Guard
+            // filters only while it holds it.
             val target = Store.vpnPackage(ctx)
             val current = dpm.getAlwaysOnVpnPackage(admin)
             val lockdown = try {

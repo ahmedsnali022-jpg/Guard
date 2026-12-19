@@ -119,6 +119,8 @@ data class GuardState(
     val vpn: String = "",
     val dns: String = "",
     val filterRunning: Boolean = false,
+    /** Apps the DNS filter is told to ignore, as he chose them. */
+    val filterSkip: Set<String> = emptySet(),
     /** The battery exemption, as the phone reports it. */
     val batteryExempt: Boolean = false,
     /** The last read-back from the phone: restrictions in force, own data held. */
@@ -177,6 +179,12 @@ data class GuardState(
     val attributionOk: Boolean = false,
 ) {
     val timeLocked: Boolean get() = lockUntil > System.currentTimeMillis()
+
+    /** The label of whatever the phone names as its always-on VPN, or the package name. */
+    fun vpnHolderLabel(): String {
+        val holder = vpnCurrent ?: return ""
+        return vpnApps.firstOrNull { it.first == holder }?.second ?: holder
+    }
 }
 
 private fun label(ctx: Context, pkg: String): String = try {
@@ -331,6 +339,7 @@ fun loadState(ctx: Context): GuardState {
         vpn = Policy.vpnSummary(ctx),
         dns = Policy.dnsSummary(ctx),
         filterRunning = DnsVpnService.running,
+        filterSkip = Store.filterSkip(ctx),
         batteryExempt = com.ahmed.guard.Power.exempt(ctx),
         phone = Policy.phoneState,
         error = Policy.lastError,
@@ -413,6 +422,7 @@ fun GuardScreen(
     onTransferTo: (String) -> Unit,
     onRelease: () -> Unit,
     onOpenRules: (Boolean) -> Unit,
+    onToggleFilterSkip: (String) -> Unit = {},
     onOpenLog: () -> Unit,
     crash: String? = null,
     onCopyCrash: () -> Unit = {},
@@ -489,6 +499,7 @@ fun GuardScreen(
                 onTransferTo = onTransferTo,
                 onRelease = onRelease,
                 onOpenRules = onOpenRules,
+                onToggleFilterSkip = onToggleFilterSkip,
                 onOpenLog = onOpenLog,
                 onSetVpnPackage = onSetVpnPackage,
                 onSetDnsHost = onSetDnsHost,
@@ -532,6 +543,7 @@ private fun Content(
     onTransferTo: (String) -> Unit,
     onRelease: () -> Unit,
     onOpenRules: (Boolean) -> Unit,
+    onToggleFilterSkip: (String) -> Unit = {},
     onOpenLog: () -> Unit,
     onSetVpnPackage: (String) -> String?,
     onSetDnsHost: (String) -> Unit,
@@ -568,6 +580,7 @@ private fun Content(
     var pendingAction by remember { mutableStateOf("") }
     var showPasswordPrompt by remember { mutableStateOf(false) }
     var showDns by remember { mutableStateOf(false) }
+    var showSkip by remember { mutableStateOf(false) }
 
     LazyColumn(modifier = modifier.fillMaxWidth()) {
         item {
@@ -713,12 +726,17 @@ private fun Content(
             }
         }
         item {
-            // Whether the rules are actually filtering right now, in the same place.
+            // The one line about filtering, and it has to name the real cause: the slot
+            // can be empty, held by another app, or held by Guard with its filter down.
+            val line = when {
+                state.filterRunning -> stringResource(R.string.vpn_filter_running)
+                state.vpnCurrent == null -> stringResource(R.string.vpn_filter_no_slot)
+                state.vpnCurrent != ctx.packageName ->
+                    stringResource(R.string.vpn_filter_other_app, state.vpnHolderLabel())
+                else -> stringResource(R.string.vpn_filter_down)
+            }
             Text(
-                stringResource(
-                    if (state.filterRunning) R.string.vpn_filter_running
-                    else R.string.vpn_filter_stopped,
-                ),
+                line,
                 color = if (state.filterRunning) Good else Danger,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -743,6 +761,17 @@ private fun Content(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
+        }
+        item {
+            ActionRow(
+                label = stringResource(R.string.skip_title),
+                sub = if (state.filterSkip.isEmpty()) stringResource(R.string.skip_none)
+                else stringResource(R.string.skip_count, state.filterSkip.size),
+                info = stringResource(R.string.skip_hint),
+                action = stringResource(R.string.change),
+                enabled = editable,
+                onClick = { showSkip = true },
+            )
         }
         item {
             ActionRow(
@@ -977,6 +1006,15 @@ private fun Content(
                 showVpn = false
             },
             onDismiss = { showVpn = false; vpnError = null },
+        )
+    }
+
+    if (showSkip) {
+        SkipAppsDialog(
+            apps = state.installedApps,
+            skipped = state.filterSkip,
+            onToggle = { pkg -> onToggleFilterSkip(pkg) },
+            onDismiss = { showSkip = false },
         )
     }
 
@@ -1710,6 +1748,60 @@ private fun StatusBlock(state: GuardState) {
             StatusNote(problem)
         }
     }
+}
+
+/**
+ * The apps the DNS filter is told to ignore. A disallowed list, so everything is filtered
+ * unless he names it; an app he has not named can never leak by omission.
+ */
+@Composable
+private fun SkipAppsDialog(
+    apps: List<Pair<String, String>>,
+    skipped: Set<String>,
+    onToggle: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.skip_title)) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                Text(
+                    stringResource(R.string.skip_explain),
+                    color = TextDim,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    // The browser he actually uses first, because it is the one app whose
+                    // exclusion he is likely to want; everything else in name order.
+                    val ordered = apps.sortedWith(
+                        compareBy(
+                            {
+                                when {
+                                    it.first.contains("smartcookie") -> 0
+                                    it.first.contains("safeweb") -> 0
+                                    else -> 1
+                                }
+                            },
+                            { it.second.lowercase() },
+                        )
+                    )
+                    for ((pkg, name) in ordered) {
+                        PickerRow(
+                            title = name,
+                            subtitle = pkg,
+                            chosen = pkg in skipped,
+                            onClick = { onToggle(pkg) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
+    )
 }
 
 @Composable

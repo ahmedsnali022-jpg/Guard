@@ -434,6 +434,20 @@ object Store {
         prefs(ctx).edit().putLong(KEY_TRANSFER_READY, at).commit()
     }
 
+    private const val KEY_FILTER_SKIP = "filter_skip"
+
+    /** Apps the DNS filter does not see at all. Empty by default: he decides. */
+    fun filterSkip(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_FILTER_SKIP, null)?.toSet() ?: emptySet()
+
+    /** Flips one app in the skip list and answers whether it is now skipped. */
+    fun toggleFilterSkip(ctx: Context, pkg: String): Boolean {
+        val now = filterSkip(ctx).toMutableSet()
+        val added = if (now.contains(pkg)) { now.remove(pkg); false } else { now.add(pkg); true }
+        prefs(ctx).edit().putStringSet(KEY_FILTER_SKIP, now).commit()
+        return added
+    }
+
     private fun editSet(ctx: Context, key: String, change: (MutableSet<String>) -> Unit) {
         val p = prefs(ctx)
         val set = HashSet<String>(p.getStringSet(key, null) ?: emptySet())

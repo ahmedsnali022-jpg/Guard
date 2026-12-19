@@ -250,6 +250,11 @@
     <string name="onphone_value">%1$d restrictions · checked %2$s</string>
     <string name="lockdown_warning">on: cuts the rest of the internet when the filter stops</string>
     <string name="lockdown_off_notice">not set: this filter carries DNS only</string>
+    <string name="skip_title">Apps the filter skips</string>
+    <string name="skip_none">none</string>
+    <string name="skip_count">%1$d apps</string>
+    <string name="skip_hint">Everything is filtered except the apps named here. A skipped app is not in the tunnel at all, so its lookups go straight to the network and nothing checks them. Empty by default; he decides.</string>
+    <string name="skip_explain">A skipped app resolves through the network with no filter at all: no phone-wide list, no safe search, no blocked-request log for it. If Lockdown were ever on, a skipped app would have no internet at all, because its traffic does not go through the tunnel. Android allows a list of skipped apps or a list of included apps, never both, so this is the skipped list.</string>
     <string name="status_seen">DNS seen by Guard</string>
     <string name="seen_value">%1$d blocked, %2$d allowed, last %3$s at %4$s</string>
     <string name="info_seen">Every lookup the filter answered, blocked and allowed, with the last name it saw. Zero here while he browses means the phone\'s lookups are not reaching Guard at all, which is a different fault from a name that is missing from the list.</string>
@@ -333,6 +338,9 @@
     <string name="lockdown_needs_app">Choose an app for the Always-on VPN first. Lockdown with nothing chosen would block everything and protect nothing.</string>
     <string name="vpn_filter_running">This app holds the VPN slot and its filter is running.</string>
     <string name="vpn_filter_stopped">This app is not filtering right now: another app holds the VPN slot, so the rules see nothing.</string>
+    <string name="vpn_filter_no_slot">Nothing holds the always-on VPN slot, so nothing is filtering. Pick Device owner on the Always-on VPN row to filter again.</string>
+    <string name="vpn_filter_other_app">%1$s holds the always-on VPN slot, so Device owner\'s rules see nothing. Pick Device owner on the Always-on VPN row to filter again.</string>
+    <string name="vpn_filter_down">Device owner holds the slot but its filter is not running. It restarts on its own; if this stays red, turn Lock VPN off and on.</string>
     <string name="dns_unknown">unknown</string>
     <string name="dns_none_applied">No Private DNS is set.</string>
     <string name="dns_auto_note">Automatic: the network chooses the resolver.</string>

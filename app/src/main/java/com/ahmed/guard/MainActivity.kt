@@ -232,6 +232,20 @@ class MainActivity : ComponentActivity() {
                             rulesGlobal = isGlobal
                             screen = Screen.RULES
                         },
+                        onToggleFilterSkip = { pkg ->
+                            if (canEdit()) {
+                                Store.toggleFilterSkip(this, pkg)
+                                // The per-app list is fixed when the tunnel is made, so the
+                                // filter is rebuilt with the new list at once.
+                                runCatching {
+                                    startService(
+                                        android.content.Intent(this, DnsVpnService::class.java)
+                                            .setAction(DnsVpnService.ACTION_RESTART)
+                                    )
+                                }
+                                reload()
+                            }
+                        },
                         onOpenLog = { screen = Screen.LOG },
                         onSetVpnPackage = { pkg ->
                             when {

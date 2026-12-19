@@ -29,6 +29,7 @@ class DnsVpnService : VpnService() {
 
     companion object {
         const val ACTION_STOP = "com.ahmed.guard.action.STOP"
+        const val ACTION_RESTART = "com.ahmed.guard.action.RESTART"
         const val VPN_ADDRESS = "10.111.222.1"
         const val VPN_DNS = "10.111.222.2"
         private const val PREF_DOMAINS = "domains"
@@ -65,9 +66,18 @@ class DnsVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_RESTART) {
+            // The per-app list is fixed when the tunnel is established, so a change to it
+            // needs a fresh connection.
+            shutdown()
+            startTunnel()
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
-            // As device owner the filter stays on, whoever asks for it to stop.
-            if (!Policy.isDeviceOwner(this)) {
+            // As device owner the filter stays on while Guard is the app he chose for the
+            // slot. Once he picks another app, stopping it has to work, or the two apps
+            // fight over the tunnel.
+            if (!Policy.isDeviceOwner(this) || Store.vpnPackage(this) != packageName) {
                 shutdown()
                 stopSelf()
                 return START_NOT_STICKY
@@ -135,6 +145,14 @@ class DnsVpnService : VpnService() {
                 builder.addDisallowedApplication(packageName)
             } catch (e: PackageManager.NameNotFoundException) {
                 Log.w(TAG, "addDisallowedApplication", e)
+            }
+            // Apps he chose to skip: they use the network exactly as if Guard were not
+            // running, so nothing filters their lookups. A disallowed list cannot be
+            // mixed with an allowed one, which is why this is the shape.
+            for (skip in Store.filterSkip(this)) {
+                if (skip == packageName) continue
+                runCatching { builder.addDisallowedApplication(skip) }
+                    .onFailure { Log.w(TAG, "skip $skip", it) }
             }
 
             val pfd = try {
