@@ -607,40 +607,6 @@ private fun Content(
 
     LazyColumn(modifier = modifier.fillMaxWidth()) {
         item {
-            // The one question he asked: what is filtering this phone right now. Read from
-            // the phone, not from the stored switches, so it cannot claim what is not true.
-            val running = state.filterRunning
-            val rulesOn = state.values[Store.RULES_ACTIVE] ?: true
-            val general = state.rules.count { it.scope == null }
-            val perApp = state.rules.count { it.scope != null }
-            val big = when {
-                running && rulesOn && general + perApp > 0 -> stringResource(R.string.band_both)
-                running -> stringResource(R.string.band_shield)
-                else -> stringResource(R.string.band_nothing)
-            }
-            val small = when {
-                running && rulesOn && general + perApp > 0 ->
-                    stringResource(R.string.band_both_line, dnsInUse(state), general, perApp)
-                running -> stringResource(R.string.band_shield_line, dnsInUse(state))
-                else -> stringResource(R.string.band_nothing_line)
-            }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
-                Text(
-                    big,
-                    color = if (running) Good else Danger,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    small,
-                    color = TextDim,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            FlatDivider()
-        }
-        item {
             ActionRow(
                 label = stringResource(R.string.import_settings_title),
                 sub = stringResource(R.string.import_settings_sub),

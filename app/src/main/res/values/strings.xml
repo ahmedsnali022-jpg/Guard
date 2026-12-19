@@ -166,7 +166,8 @@
     <string name="rules_count">%1$d rules</string>
     <string name="rules_hint">A plain name covers the domain and every subdomain. * matches anything except a dot, ** matches anything. Allow beats Block. A rule for one app beats a rule for all apps.</string>
     <string name="rules_all_apps">All apps</string>
-    <string name="band_both">Active now: DNS Shield and Network rules</string>
+    <string name="band_rules">Active now: Network rules</string>
+    <string name="band_rules_line">%1$d general rules, %2$d per app. A rule for one app decides first, then the general rules.</string>
     <string name="band_shield">Active now: DNS Shield</string>
     <string name="band_nothing">Nothing is filtering</string>
     <string name="band_both_line">One tunnel. Per app rules decide first, then the general rules, then DNS %1$s. %2$d general, %3$d per app.</string>
