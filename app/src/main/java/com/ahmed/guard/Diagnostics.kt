@@ -73,9 +73,11 @@ object Diagnostics {
         sb.appendLine("DECISIONS ON ARRIVING APPS")
         val decisions = Store.autoBlocked(ctx)
         if (decisions.isEmpty()) sb.appendLine("  none")
-        else for ((pkg, at, outcome) in decisions.take(10)) {
+        else for ((pkg, at, outcome) in decisions.take(40)) {
             sb.appendLine("  " + pkg + " · " + outcome + " · " + ago(at) + " ago")
         }
+        sb.appendLine("  total decisions: " + decisions.size)
+        sb.appendLine("  held by new apps: " + Store.heldByNewApps(ctx).size + " apps")
         sb.appendLine("  let go by hand: " + (Store.released(ctx).size) + " apps")
         sb.appendLine()
 

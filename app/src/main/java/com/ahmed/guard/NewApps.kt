@@ -59,6 +59,18 @@ object NewApps {
     /** The watcher has work to do: an arriving app is locked, removed, or a store install is caught. */
     fun watching(ctx: Context): Boolean = newAppsActive(ctx) || storeRow(ctx)
 
+    /**
+     * The outcomes that mean Guard is actually holding the app. "blocked, could not hold"
+     * is deliberately not one of them: nothing is stopped, so nothing may be locked away
+     * on the strength of it either.
+     */
+    fun isHeldOutcome(outcome: String): Boolean =
+        outcome == "blocked completely" || outcome == "blocked completely (hidden)"
+
+    /** Every package Guard is holding because it arrived new, read from the decisions. */
+    fun heldDecisions(ctx: Context): Set<String> =
+        Store.autoBlocked(ctx).filter { isHeldOutcome(it.third) }.map { it.first }.toSet()
+
     /** Installs themselves are blocked, so nothing new should arrive at all. */
     fun blocking(ctx: Context): Boolean = action(ctx) == Store.NEW_APP_BLOCK
 
@@ -102,7 +114,8 @@ object NewApps {
         // the phone rather than from the stored note, so a release makes it eligible.
         val prior = Store.autoBlocked(ctx).firstOrNull { it.first == pkg }
         if (prior != null) {
-            val held = runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false)
+            val held = runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false) ||
+                runCatching { dpm.isApplicationHidden(admin, pkg) }.getOrDefault(false)
             // The two watchers (the service and the process) can both see the same
             // arrival within a second of each other, and one arrival must not be decided
             // twice. After that, a reinstall is a new arrival again.
@@ -112,8 +125,10 @@ object NewApps {
             // This is what used to put a released app straight back on the list: the
             // install time still says "new", so every pass re-decided it.
             if (prior.third.startsWith("block")) {
-                val installedAt = Store.firstInstallTimes(ctx)[pkg] ?: 0L
-                if (installedAt <= prior.second + 5_000L) return
+                // Unknown install time counts as the same install: never decide twice on
+                // a guess. Only a reinstall clearly later than the decision reopens it.
+                val installedAt = (installedAt ?: Store.firstInstallTimes(ctx))[pkg] ?: 0L
+                if (installedAt <= prior.second + 60_000L) return
             }
         }
         if (Store.newAppSince(ctx) <= 0L) {
@@ -280,6 +295,7 @@ object NewApps {
         runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), false) }
         runCatching { dpm.setApplicationHidden(admin, pkg, false) }
         runCatching { dpm.setUninstallBlocked(admin, pkg, false) }
+        Store.removeHeldNewApp(ctx, pkg)
         Store.setSuspendedBefore(ctx, Store.suspendedBefore(ctx) - pkg)
         Store.unprotect(ctx, pkg)
         Store.removeAutoBlocked(ctx, pkg)
@@ -294,8 +310,7 @@ object NewApps {
      * came back. The decision list owns those now, so the Protect list is cleaned once.
      */
     fun cleanupProtectList(ctx: Context) {
-        val blocked = Store.autoBlocked(ctx).filter { it.third.startsWith("block") }.map { it.first }
-        for (pkg in blocked) Store.unprotect(ctx, pkg)
+        for (pkg in heldDecisions(ctx)) Store.unprotect(ctx, pkg)
     }
 
     /** Compares the phone's package list with the snapshot and handles what is new. */
@@ -377,7 +392,7 @@ object NewApps {
      */
     fun releaseAll(ctx: Context): Int {
         if (!Policy.isDeviceOwner(ctx)) return 0
-        val held = Store.suspendedBefore(ctx)
+        val held = Store.heldByNewApps(ctx)
         var released = 0
         for (pkg in held) {
             runCatching {
@@ -399,7 +414,7 @@ object NewApps {
                 Store.addReleased(ctx, entry.first)
             }
         }
-        Store.setSuspendedBefore(ctx, emptySet())
+        Store.setHeldByNewApps(ctx, emptySet())
         Store.clearAutoBlocked(ctx)
         if (released > 0) RequestLog.note("released $released held apps")
         return released
@@ -420,11 +435,11 @@ object NewApps {
     ): Boolean {
         runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), true) }
         if (runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false)) {
-            Store.setSuspendedBefore(ctx, Store.suspendedBefore(ctx) + pkg)
+            Store.addHeldNewApp(ctx, pkg)
             return true
         }
         val hidden = runCatching { dpm.setApplicationHidden(admin, pkg, true) }.getOrDefault(false)
-        if (hidden) Store.setSuspendedBefore(ctx, Store.suspendedBefore(ctx) + pkg)
+        if (hidden) Store.addHeldNewApp(ctx, pkg)
         return hidden
     }
 

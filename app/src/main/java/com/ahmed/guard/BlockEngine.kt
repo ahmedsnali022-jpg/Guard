@@ -107,7 +107,7 @@ object BlockEngine {
         if (!Policy.isDeviceOwner(ctx)) return
         val dpm = Policy.dpm(ctx)
         val admin = Policy.admin(ctx)
-        val suspended = Store.suspendedBefore(ctx)
+        val suspended = Store.suspendedBefore(ctx) + Store.heldByNewApps(ctx)
         if (suspended.isNotEmpty()) {
             runCatching { dpm.setPackagesSuspended(admin, suspended.toTypedArray(), false) }
         }
@@ -115,6 +115,7 @@ object BlockEngine {
             runCatching { dpm.setApplicationHidden(admin, p, false) }
         }
         Store.setSuspendedBefore(ctx, emptySet())
+        Store.setHeldByNewApps(ctx, emptySet())
     }
 
     /** Suspends what should be suspended and releases what should not be. */
@@ -133,10 +134,17 @@ object BlockEngine {
                 ". Blocked apps were left blocked rather than reopened early."
             return
         }
-        val want = effective(ctx)
+        // The arriving-app holds are part of what must stay suspended. Without them the
+        // rule engine sees a package it never blocked and releases it on the next pass,
+        // which is exactly how a blocked new app came back about a minute later.
+        val want = effective(ctx) + NewApps.heldDecisions(ctx)
         val before = Store.suspendedBefore(ctx)
+        // What New apps is holding is not this engine's to release. It used to be, because
+        // both wrote one set, and that is exactly why a blocked new app came back to life
+        // about a minute after it was caught.
+        val heldByNew = Store.heldByNewApps(ctx)
         val toSuspend = want - before
-        val toRelease = before - want
+        val toRelease = (before - want) - heldByNew
         val dpm = Policy.dpm(ctx)
         val admin = Policy.admin(ctx)
         if (toSuspend.isNotEmpty()) {
@@ -148,12 +156,13 @@ object BlockEngine {
         // Hiding follows the manual list only, never a schedule: an app that comes
         // back at 07:00 should not have to reappear on the launcher.
         val hide = Store.bool(ctx, Store.HIDE_BLOCKED, false)
-        for (p in want - Store.blockedApps(ctx)) {
+        val decided = NewApps.heldDecisions(ctx)
+        for (p in (want - Store.blockedApps(ctx)) - heldByNew - decided) {
             runCatching { dpm.setApplicationHidden(admin, p, false) }
         }
         for (p in Store.blockedApps(ctx)) {
             runCatching { dpm.setApplicationHidden(admin, p, hide) }
         }
-        Store.setSuspendedBefore(ctx, want)
+        Store.setSuspendedBefore(ctx, want - heldByNew)
     }
 }

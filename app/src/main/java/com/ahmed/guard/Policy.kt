@@ -318,10 +318,10 @@ object Policy {
             // A blocked-completely app keeps its uninstall block from the decision list,
             // not from the Protect list, so the Protect list stays his own.
             runCatching { NewApps.cleanupProtectList(ctx) }
-            val blockedFull = Store.autoBlocked(ctx)
-                .filter { it.third.startsWith("block") }
-                .map { it.first }
-                .toSet()
+            // Only a package Guard is actually holding keeps its uninstall block. A
+            // "could not hold" outcome used to be treated the same, which is how apps
+            // ended up unremovable while nothing was stopping them from running.
+            val blockedFull = NewApps.heldDecisions(ctx)
             val wanted = if (blockAll) installed.toSet() + pkg
             else Store.protectedApps(ctx) + blockedFull + pkg
             // The stored list is a note, not the truth. The phone is asked which packages
@@ -543,8 +543,10 @@ object Policy {
         val dpm = dpm(ctx)
         val admin = admin(ctx)
         val um = ctx.getSystemService(UserManager::class.java)
-        // Anything hidden or suspended by whoever came before.
-        val hidden = hiddenPackages(ctx)
+        // Anything hidden or suspended by whoever came before. Not what Guard is holding
+        // for a new app, though: this runs on every pass, and it was the second thing
+        // that let a blocked app go.
+        val hidden = hiddenPackages(ctx) - Store.heldByNewApps(ctx)
         for (pkg in hidden) {
             runCatching { dpm.setApplicationHidden(admin, pkg, false) }.onFailure { fail(pkg, it) }
             runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), false) }.onFailure { fail(pkg, it) }

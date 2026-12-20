@@ -300,6 +300,23 @@ object Store {
         prefs(ctx).edit().putStringSet(KEY_AUTO_BLOCKED, current).commit()
     }
 
+    // Apps held because they arrived new. Kept apart from the rule engine's own set on
+    // purpose: while both shared one key, the rule engine's pass released every new-app
+    // hold within seconds, because from its point of view those packages were on nobody's
+    // block list. Two owners, two sets.
+    private const val KEY_HELD_NEW = "held_by_new_apps"
+
+    fun heldByNewApps(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_HELD_NEW, null)?.toSet() ?: emptySet()
+
+    fun addHeldNewApp(ctx: Context, pkg: String) = editSet(ctx, KEY_HELD_NEW) { it.add(pkg) }
+
+    fun removeHeldNewApp(ctx: Context, pkg: String) = editSet(ctx, KEY_HELD_NEW) { it.remove(pkg) }
+
+    fun setHeldByNewApps(ctx: Context, values: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_HELD_NEW, HashSet(values)).commit()
+    }
+
     // Apps he let go by hand. A released app is installed after the choice was made, so
     // the install time alone would call it new again and block it a second time. This is
     // the one thing that outranks that rule, and a new choice clears it.
