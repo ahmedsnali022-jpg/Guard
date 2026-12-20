@@ -785,7 +785,13 @@ private fun Content(
         item {
             ActionRow(
                 label = stringResource(R.string.log_title),
-                sub = stringResource(R.string.blocked_count_label, com.ahmed.guard.RequestLog.blockedTotal.get()),
+                // The real number of apps on the lists, not the count of blocked opens it
+                // used to show. That number read 0 while apps were blocked, which is the
+                // kind of thing that makes the whole screen look wrong.
+                sub = stringResource(
+                    R.string.blocked_count_label,
+                    state.blockedApps.size + state.autoBlocked.size,
+                ),
                 action = stringResource(R.string.open),
                 enabled = true,
                 onClick = onOpenLog,

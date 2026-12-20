@@ -327,6 +327,8 @@ object Store {
 
     fun addReleased(ctx: Context, pkg: String) = editSet(ctx, KEY_RELEASED) { it.add(pkg) }
 
+    fun removeReleased(ctx: Context, pkg: String) = editSet(ctx, KEY_RELEASED) { it.remove(pkg) }
+
     fun clearReleased(ctx: Context) {
         prefs(ctx).edit().remove(KEY_RELEASED).commit()
     }

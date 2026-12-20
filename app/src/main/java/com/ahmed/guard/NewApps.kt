@@ -317,6 +317,27 @@ object NewApps {
         for (pkg in heldDecisions(ctx)) Store.unprotect(ctx, pkg)
     }
 
+    /**
+     * A package that is gone is forgotten, so a fresh install of it is decided again
+     * without him re-picking the choice. His rule: anything installed after the choice
+     * falls under it; a reinstall is a new install.
+     */
+    fun forget(ctx: Context, pkg: String) {
+        Store.removeReleased(ctx, pkg)
+        Store.removeHeldNewApp(ctx, pkg)
+        Store.setSuspendedBefore(ctx, Store.suspendedBefore(ctx) - pkg)
+        Store.removeAutoBlocked(ctx, pkg)
+    }
+
+    /** Forgets every remembered package that is no longer on the phone. */
+    fun pruneGone(ctx: Context, installed: Set<String>) {
+        for (pkg in Store.released(ctx) - installed) Store.removeReleased(ctx, pkg)
+        for (pkg in Store.heldByNewApps(ctx) - installed) Store.removeHeldNewApp(ctx, pkg)
+        for ((pkg, _, _) in Store.autoBlocked(ctx)) {
+            if (pkg !in installed) Store.removeAutoBlocked(ctx, pkg)
+        }
+    }
+
     /** Compares the phone's package list with the snapshot and handles what is new. */
     fun poll(ctx: Context) {
         if (!Policy.isDeviceOwner(ctx)) return
@@ -333,6 +354,9 @@ object NewApps {
         // it cannot contain an app that is gone.
         val installed = Store.firstInstallTimes(ctx)
         if (installed.isEmpty()) return
+        // Anything that left the phone is forgotten here too, not only on the removal
+        // broadcast: a hold for an app that is gone would otherwise be counted forever.
+        runCatching { pruneGone(ctx, installed.keys) }
         for (pkg in installed.keys) {
             if (pkg == ctx.packageName) continue
             runCatching { handle(ctx, pkg, installed) }

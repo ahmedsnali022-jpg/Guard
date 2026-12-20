@@ -44,6 +44,17 @@ class PackageReceiver : BroadcastReceiver() {
             )
             return
         }
+        // An app that leaves the phone is forgotten, so the same app installed again is
+        // decided again. A replace is an update of something still here, not a removal.
+        if (intent.action == Intent.ACTION_PACKAGE_FULLY_REMOVED ||
+            intent.action == Intent.ACTION_PACKAGE_REMOVED
+        ) {
+            com.ahmed.guard.ui.AppListCache.clear()
+            if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+            val gone = intent.data?.schemeSpecificPart ?: return
+            runCatching { NewApps.forget(context, gone) }
+            return
+        }
         com.ahmed.guard.ui.AppListCache.clear()
         if (intent.action != Intent.ACTION_PACKAGE_ADDED) return
         val pkg = intent.data?.schemeSpecificPart ?: return
