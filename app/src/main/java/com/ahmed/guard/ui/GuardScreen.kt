@@ -1053,6 +1053,16 @@ internal fun SwitchCard(
                 } else when (enforced) {
                     Policy.Enforced.YES -> stringResource(R.string.enforced) to Good
                     Policy.Enforced.NOT_GUARDS -> stringResource(R.string.enforced_elsewhere) to Accent
+                    Policy.Enforced.YES -> if (row.key == Store.BLOCK_ALL_INSTALLS &&
+                        state.values[Store.BLOCK_ALL_INSTALLS] != true
+                    ) {
+                        // The switch is off, so the New apps choice is the one refusing.
+                        stringResource(R.string.enforced_by_new_apps) to Accent
+                    } else if (value) {
+                        stringResource(R.string.status_yes) to Good
+                    } else {
+                        stringResource(R.string.status_no) to TextDim
+                    }
                     Policy.Enforced.NEEDS_OWNER -> stringResource(R.string.not_owner) to TextDim
                     Policy.Enforced.PAUSED -> stringResource(R.string.enforced_paused) to Accent
                     Policy.Enforced.NO -> stringResource(R.string.not_enforced) to TextDim

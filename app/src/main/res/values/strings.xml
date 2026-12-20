@@ -249,6 +249,7 @@
     <string name="dns_hint">A Private DNS hostname pins every lookup on the phone to that resolver, including on mobile data. While it is pinned, Device owner\'s own rules never see a query.</string>
     <string name="dns_off_hint">Off releases the pin and unlocks the setting, so Private DNS returns to Automatic and you can set it to Off in Settings.</string>
     <string name="enforced_elsewhere">On, not set by Device owner</string>
+    <string name="enforced_by_new_apps">On, held by the New apps choice</string>
     <string name="sw_hide_stores">Hide the store apps</string>
     <string name="sw_hide_stores_desc">Removes Play Store and any other store app from the launcher and the app list. Nothing can be installed from an app that cannot be opened. Turn this off to get the icon back.</string>
     <string name="update_window_title">Update window</string>
@@ -393,7 +394,7 @@
     <string name="apps_control_needed_hint">The system will not hold "no clear data" for single apps on this phone. Only Block apps control does, and it also stops every uninstall on the phone, so it is your call and it stays off until you turn it on.</string>
     <string name="turn_on">Turn on</string>
     <string name="new_apps_off_sub">DO NOTHING: a new app stays and works</string>
-    <string name="new_apps_block_sub">REFUSE INSTALL: the install itself is refused</string>
+    <string name="new_apps_block_sub">REFUSE INSTALL: installs are refused, including your own</string>
     <string name="new_apps_lock_sub">LOCK WITH PASSWORD: held, and released with the password</string>
     <string name="new_app_block_full">BLOCK COMPLETELY</string>
     <string name="new_apps_block_full_sub">BLOCK COMPLETELY: held and unremovable</string>

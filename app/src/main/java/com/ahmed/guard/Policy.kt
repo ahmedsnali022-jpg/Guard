@@ -764,6 +764,12 @@ object Policy {
         if (key == Store.SHIELD_ON || key == Store.RULES_ACTIVE) {
             return if (wanted && DnsVpnService.running) Enforced.YES else Enforced.NO
         }
+        // Two controls can hold the install refusal: this switch, and the New apps choice.
+        // Reading only the switch made the row say "not set by Device owner" while Guard
+        // itself was holding it, and that sent him looking for a culprit that was not there.
+        if (key == Store.BLOCK_ALL_INSTALLS && !wanted && NewApps.blocking(ctx)) {
+            return Enforced.YES
+        }
         val live = try {
             liveEnforced(ctx, key)
         } catch (e: Exception) {
