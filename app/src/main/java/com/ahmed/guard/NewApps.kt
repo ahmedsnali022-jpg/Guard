@@ -329,14 +329,32 @@ object NewApps {
         Store.removeAutoBlocked(ctx, pkg)
     }
 
-    /** Forgets every remembered package that is no longer on the phone. */
-    fun pruneGone(ctx: Context, installed: Set<String>) {
-        for (pkg in Store.released(ctx) - installed) Store.removeReleased(ctx, pkg)
-        for (pkg in Store.heldByNewApps(ctx) - installed) Store.removeHeldNewApp(ctx, pkg)
-        for ((pkg, _, _) in Store.autoBlocked(ctx)) {
-            if (pkg !in installed) Store.removeAutoBlocked(ctx, pkg)
-        }
+    /**
+     * Forgets every remembered package that is no longer on the phone.
+     *
+     * Two things make this careful. The list it is given must be the one that includes
+     * hidden and uninstalled-with-data packages, because an app Guard hid stops answering
+     * a plain query and would otherwise look removed on the very next pass. And a list
+     * that comes back short, at boot or during a slow scan, must not be read as a wave of
+     * removals: below a sane size nothing is pruned, and every candidate is confirmed on
+     * its own before anything is deleted.
+     */
+    fun pruneGone(ctx: Context, present: Set<String>) {
+        if (present.size < 10) return
+        fun gone(pkg: String): Boolean = pkg !in present && !stillThere(ctx, pkg)
+        for (pkg in Store.released(ctx)) if (gone(pkg)) Store.removeReleased(ctx, pkg)
+        for (pkg in Store.heldByNewApps(ctx)) if (gone(pkg)) Store.removeHeldNewApp(ctx, pkg)
+        for ((pkg, _, _) in Store.autoBlocked(ctx)) if (gone(pkg)) Store.removeAutoBlocked(ctx, pkg)
     }
+
+    /** Asks the package manager directly, including hidden and uninstalled-with-data. */
+    private fun stillThere(ctx: Context, pkg: String): Boolean = runCatching {
+        ctx.packageManager.getPackageInfo(
+            pkg,
+            android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES,
+        )
+        true
+    }.getOrDefault(false)
 
     /** Compares the phone's package list with the snapshot and handles what is new. */
     fun poll(ctx: Context) {
@@ -356,7 +374,9 @@ object NewApps {
         if (installed.isEmpty()) return
         // Anything that left the phone is forgotten here too, not only on the removal
         // broadcast: a hold for an app that is gone would otherwise be counted forever.
-        runCatching { pruneGone(ctx, installed.keys) }
+        // allPackages, not the plain installed list: a package Guard hid is missing from
+        // the plain list, and pruning on that would drop a live hold.
+        runCatching { pruneGone(ctx, Store.allPackages(ctx)) }
         for (pkg in installed.keys) {
             if (pkg == ctx.packageName) continue
             runCatching { handle(ctx, pkg, installed) }
