@@ -124,7 +124,9 @@ object NewApps {
             // A decision already written for this same install is not written again.
             // This is what used to put a released app straight back on the list: the
             // install time still says "new", so every pass re-decided it.
-            if (prior.third.startsWith("block")) {
+            // Only a real hold is final for this install. "blocked, could not hold" is
+            // tried again on the next pass instead of being permanent.
+            if (isHeldOutcome(prior.third)) {
                 // Unknown install time counts as the same install: never decide twice on
                 // a guess. Only a reinstall clearly later than the decision reopens it.
                 val installedAt = (installedAt ?: Store.firstInstallTimes(ctx))[pkg] ?: 0L
@@ -166,7 +168,9 @@ object NewApps {
             // made the app look like a protection he chose and made it re-register every
             // time he took the entry out. The Blocked list and the uninstall block are
             // enough, and the reconcile keeps the block alive from the decision below.
-            runCatching { dpm.setUninstallBlocked(admin, pkg, true) }
+            // Only a package that is really held gets locked: an app that is running must
+            // not be made unremovable on the strength of a hold that failed.
+            if (held) runCatching { dpm.setUninstallBlocked(admin, pkg, true) }
             val outcome = when {
                 runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false) ->
                     "blocked completely"

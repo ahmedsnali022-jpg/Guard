@@ -286,7 +286,11 @@ object Policy {
             // A hidden package disappears from package queries, so the known list is
             // what makes turning the switch off able to find it again.
             // Include anything currently hidden, which is invisible to package queries.
-            val stores = (Store.knownStores(ctx) + hiddenPackages(ctx)).distinct()
+            // Never a package New apps is holding: this loop unhides and unsuspends what
+            // it finds on every pass, and a hold done by hiding would be undone here
+            // while its decision still read "blocked completely".
+            val stores = (Store.knownStores(ctx) + (hiddenPackages(ctx) - Store.heldByNewApps(ctx)))
+                .distinct()
             if (hide) Store.rememberStores(ctx, stores)
             for (store in stores) {
                 runCatching { dpm.setApplicationHidden(admin, store, hide) }.onFailure { fail(store, it) }
