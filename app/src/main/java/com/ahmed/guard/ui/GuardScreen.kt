@@ -645,6 +645,23 @@ private fun Content(
             SwitchCard(row, state, editable, onToggle)
         }
         item {
+            // What happens to an app that arrives: off, block, lock or remove. The picker
+            // itself is the dialog on the main screen; this is the way in to it.
+            ActionRow(
+                label = stringResource(R.string.new_apps_title),
+                sub = when (com.ahmed.guard.Store.newAppAction(ctx)) {
+                    com.ahmed.guard.Store.NEW_APP_BLOCK -> stringResource(R.string.new_apps_block_sub)
+                    com.ahmed.guard.Store.NEW_APP_LOCK -> stringResource(R.string.new_apps_lock_sub)
+                    com.ahmed.guard.Store.NEW_APP_REMOVE -> stringResource(R.string.new_apps_remove_sub)
+                    else -> stringResource(R.string.new_apps_off_sub)
+                },
+                info = stringResource(R.string.new_apps_hint),
+                action = stringResource(R.string.change),
+                enabled = editable,
+                onClick = onPickNewAppAction,
+            )
+        }
+        item {
             ActionRow(
                 label = stringResource(R.string.section_blocked),
                 sub = stringResource(
@@ -771,9 +788,12 @@ private fun Content(
         item {
             StatusRow(
                 label = stringResource(R.string.status_owner),
-                value = if (state.owner) stringResource(R.string.status_yes) else stringResource(R.string.status_no),
+                // The package name, not just yes: "who is the owner" has to be answerable
+                // from this screen, because every stuck permission question starts there.
+                value = if (state.owner) "yes \u00b7 ${ctx.packageName}" else stringResource(R.string.status_no),
                 info = stringResource(R.string.info_owner),
                 valueColor = if (state.owner) Good else Danger,
+                mono = state.owner,
             )
         }
         item {

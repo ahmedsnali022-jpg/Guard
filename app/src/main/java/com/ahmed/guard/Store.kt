@@ -45,6 +45,7 @@ object Store {
     private const val KEY_SUSPENDED_BEFORE = "suspended_before"
     private const val KEY_SNAPSHOT = "snapshot"
     private const val KEY_AUTO_BLOCKED = "auto_blocked"
+    private const val KEY_UNINSTALL_APPLIED = "uninstall_applied"
     private const val KEY_UNINSTALL_ALL = "uninstall_all_applied"
     private const val KEY_LOCK_DURATION = "lock_duration_ms"
     private const val KEY_INSTALL_WINDOW = "install_window_until"
@@ -268,6 +269,14 @@ object Store {
     }
 
     fun installWindowOpen(ctx: Context): Boolean = Monotonic.remaining(ctx, KEY_WINDOW) > 0
+
+    /** The packages whose uninstall we blocked last time, so we can take it back off them. */
+    fun uninstallApplied(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_UNINSTALL_APPLIED, null)?.toSet() ?: emptySet()
+
+    fun setUninstallApplied(ctx: Context, value: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_UNINSTALL_APPLIED, value).commit()
+    }
 
     /** Whether the global uninstall block has already been walked over every package. */
     fun uninstallAllApplied(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_UNINSTALL_ALL, false)

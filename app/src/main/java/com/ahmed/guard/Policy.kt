@@ -226,7 +226,7 @@ object Policy {
         // Play updates, which is why the 15 minute window exists.
         // Two ways to the same restriction: the explicit Block all installs row, and
         // the New apps choice set to Block. Either one makes Android refuse the install.
-        val blockStore = Store.bool(ctx, Store.BLOCK_ALL_INSTALLS) && !windowOpen
+        val blockStore = (Store.bool(ctx, Store.BLOCK_ALL_INSTALLS) || NewApps.blocking(ctx)) && !windowOpen
         restrict(dpm, admin, UserManager.DISALLOW_INSTALL_APPS, blockStore)
         if (!blockStore) takeOver(dpm, admin, UserManager.DISALLOW_INSTALL_APPS)
         if (windowOpen) InstallWindow.schedule(ctx, Store.installWindowUntil(ctx))
@@ -268,27 +268,30 @@ object Policy {
         runCatching { BlockEngine.reconcile(ctx) }.onFailure { fail("Blocked apps", it) }
         runCatching { WatchService.sync(ctx) }.onFailure { fail("Watchdog", it) }
 
-        // 6. Uninstall block over every installed app. The walk is slow, so it runs
-        // off the main thread and only when the switch has actually changed.
-        val blockAll = Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL)
-        if (blockAll != Store.uninstallAllApplied(ctx)) {
+        // 6. Uninstall block, reconciled both ways. The old code only ever SET the block,
+        // so an app taken off the list stayed blocked forever while the screen showed it
+        // unticked. Now the phone is brought in line with the list: set on what is on it,
+        // taken off what left it. This is what lets him uninstall an app again.
+        runCatching {
+            val blockAll = Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL)
+            val installed = ctx.packageManager.getInstalledApplications(0).map { it.packageName }
+            Store.pruneProtected(ctx, installed.toSet())
+            val wanted = if (blockAll) installed.toSet() + pkg else Store.protectedApps(ctx) + pkg
+            val previous = Store.uninstallApplied(ctx)
+            if (wanted != previous) {
+                val toSet = wanted
+                val toClear = previous - wanted
+                Thread {
+                    val d = dpm
+                    val a = admin
+                    for (gone in toClear) runCatching { d.setUninstallBlocked(a, gone, false) }
+                    for (keep in toSet) runCatching { d.setUninstallBlocked(a, keep, true) }
+                    Store.setUninstallApplied(ctx, toSet)
+                    uninstallBlockedCount = toSet.size
+                }.start()
+            }
             Store.setUninstallAllApplied(ctx, blockAll)
-            Thread {
-                val d = dpm
-                val a = admin
-                val packages = try {
-                    ctx.packageManager.getInstalledApplications(0).map { it.packageName }
-                } catch (e: Exception) {
-                    emptyList()
-                }
-                var count = 0
-                for (p in packages) {
-                    runCatching { d.setUninstallBlocked(a, p, blockAll) }
-                    count++
-                }
-                uninstallBlockedCount = count
-            }.start()
-        }
+        }.onFailure { fail("Uninstall", it) }
 
         // 7. Protected apps keep their permissions: every dangerous permission they
         // already hold becomes policy-owned, so Settings cannot take it away.
@@ -299,17 +302,9 @@ object Policy {
         // every time, so a reboot or a re-apply puts it back exactly as it was.
         runCatching { applyUserControl(ctx, dpm, admin) }.onFailure { fail("App protection", it) }
 
-        // 8. Guard can never be uninstalled, and neither can the chosen apps.
+        // 8. Guard can never be uninstalled. Step 6 covers it too; this is the belt that
+        // keeps it true even if the list is emptied while the app is running.
         runCatching { dpm.setUninstallBlocked(admin, pkg, true) }.onFailure { fail("Uninstall", it) }
-        // A package that is gone is dropped, so a count of protected apps can never
-        // include one that is not on the phone.
-        val installed = runCatching {
-            ctx.packageManager.getInstalledApplications(0).map { it.packageName }.toSet()
-        }.getOrElse { emptySet() }
-        if (installed.isNotEmpty()) Store.pruneProtected(ctx, installed)
-        for (protected in Store.protectedApps(ctx)) {
-            runCatching { dpm.setUninstallBlocked(admin, protected, true) }.onFailure { fail(protected, it) }
-        }
 
         // The last step of every apply: ask the phone what it now holds, so the screen
         // shows the phone's answer and never what this app meant to write.
@@ -868,7 +863,17 @@ object Policy {
      */
     @Suppress("DEPRECATION")
     fun ownerReport(ctx: Context): List<Pair<String, String>> {
-        if (!isDeviceOwner(ctx)) return listOf("Device owner" to "no")
+        if (!isDeviceOwner(ctx)) {
+            // Not the owner: name every active admin, because the one holding the phone is
+            // in that list, and "blocked by an admin" is unanswerable without it.
+            val admins = runCatching {
+                dpm(ctx).activeAdmins?.joinToString(", ") { it.packageName }.orEmpty()
+            }.getOrNull().orEmpty()
+            return listOf(
+                "Device owner" to "no",
+                "Active admins" to admins.ifEmpty { "none" },
+            )
+        }
         val dpm = dpm(ctx)
         val out = ArrayList<Pair<String, String>>()
         // Only the owner can call this, so the owner is us.

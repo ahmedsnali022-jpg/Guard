@@ -30,7 +30,7 @@ object NewApps {
      * one he meant to install. The machinery below stays because the uninstall result
      * path and the log still read it, but no switch turns it on.
      */
-    fun newAppsActive(ctx: Context): Boolean = false
+    fun newAppsActive(ctx: Context): Boolean = action(ctx) != Store.NEW_APP_OFF
 
     /** The store row is gone: it was a watcher, and the install block replaced it. */
     fun storeRow(ctx: Context): Boolean = false

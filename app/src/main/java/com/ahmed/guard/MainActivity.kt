@@ -848,7 +848,7 @@ class MainActivity : ComponentActivity() {
                                 )) {
                                     androidx.compose.material3.TextButton(
                                         onClick = {
-                                            if (canEdit()) {
+                                            if (canEdit()) guarded(true) {
                                                 Store.setNewAppAction(this@MainActivity, choice.first)
                                                 // "New" means "arrived after this choice", so the
                                                 // list of what is already here is taken now.
