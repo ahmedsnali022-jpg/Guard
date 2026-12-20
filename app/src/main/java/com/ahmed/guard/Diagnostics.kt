@@ -89,6 +89,10 @@ object Diagnostics {
         if (held.isEmpty()) sb.appendLine("  none") else for (pkg in held) sb.appendLine("  " + pkg)
         sb.appendLine()
 
+        sb.appendLine("DNS CACHE")
+        sb.appendLine("  " + Upstream.describe())
+        sb.appendLine()
+
         sb.appendLine("NEW APPS WATCHER")
         sb.appendLine("  choice: " + Store.newAppAction(ctx))
         val chosenAt = Store.newAppActionAt(ctx)

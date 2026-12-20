@@ -215,6 +215,54 @@ object DnsPacket {
         return out
     }
 
+    /**
+     * Puts a cached answer onto a new query: the transaction id and the question section
+     * are taken from the query, everything else is the cached answer. Null when the two
+     * questions are not the same length, which is the only case this cannot be trusted.
+     */
+    fun retarget(cached: ByteArray, query: ByteArray): ByteArray? {
+        val qEnd = questionEnd(query) ?: return null
+        val cEnd = questionEnd(cached) ?: return null
+        if (qEnd != cEnd || query.size < qEnd) return null
+        val out = cached.copyOf()
+        out[0] = query[0]
+        out[1] = query[1]
+        System.arraycopy(query, 12, out, 12, qEnd - 12)
+        return out
+    }
+
+    /** The smallest TTL in the answer section, or null when the answer holds no records. */
+    fun minTtl(dns: ByteArray): Int? {
+        val start = questionEnd(dns) ?: return null
+        val answers = u16(dns, 6)
+        if (answers == 0) return null
+        var i = start
+        var n = 0
+        var best = Int.MAX_VALUE
+        while (n < answers) {
+            while (true) {
+                if (i >= dns.size) return null
+                val len = dns[i].toInt() and 0xFF
+                if (len == 0) { i += 1; break }
+                if ((len and 0xC0) == 0xC0) { i += 2; break }
+                i += 1 + len
+            }
+            if (i + 10 > dns.size) return null
+            val ttl = ((dns[i + 4].toInt() and 0xFF) shl 24) or
+                ((dns[i + 5].toInt() and 0xFF) shl 16) or
+                ((dns[i + 6].toInt() and 0xFF) shl 8) or
+                (dns[i + 7].toInt() and 0xFF)
+            if (ttl < best) best = ttl
+            val rdlen = u16(dns, i + 8)
+            i += 10 + rdlen
+            n++
+        }
+        return if (best == Int.MAX_VALUE) null else best
+    }
+
+    /** True when the answer was cut short by the server. Those are never cached. */
+    fun truncatedAnswer(dns: ByteArray): Boolean = dns.size > 2 && (dns[2].toInt() and 0x02) != 0
+
     private fun questionEnd(dns: ByteArray): Int? {
         if (dns.size < 12) return null
         var i = 12
