@@ -182,6 +182,11 @@ class MainActivity : ComponentActivity() {
                                     claimSlot()
                                 }
                                 Store.setBool(this, key, value)
+                                // Turning the phone-wide apps-control restriction off is
+                                // his decision, and it is remembered: nothing re-arms it.
+                                if (key == Store.BLOCK_APPS_CONTROL) {
+                                    Store.setAppsControlRefused(this, !value)
+                                }
                                 applyPolicy()
                                 if (key == Store.DNS_FILTER) {
                                     if (value) GuardApp.startFilter(this) else GuardApp.stopFilter(this)
@@ -842,8 +847,9 @@ class MainActivity : ComponentActivity() {
                             androidx.compose.foundation.layout.Column {
                                 for (choice in listOf(
                                     Store.NEW_APP_OFF to getString(R.string.new_app_off),
-                                    Store.NEW_APP_BLOCK to getString(R.string.new_app_block),
                                     Store.NEW_APP_LOCK to getString(R.string.new_app_lock),
+                                    Store.NEW_APP_BLOCK_FULL to getString(R.string.new_app_block_full),
+                                    Store.NEW_APP_BLOCK to getString(R.string.new_app_block),
                                     Store.NEW_APP_REMOVE to getString(R.string.new_app_remove),
                                 )) {
                                     androidx.compose.material3.TextButton(
@@ -853,7 +859,8 @@ class MainActivity : ComponentActivity() {
                                                 // "New" means "arrived after this choice", so the
                                                 // list of what is already here is taken now.
                                                 if (choice.first == Store.NEW_APP_LOCK ||
-                                                    choice.first == Store.NEW_APP_REMOVE
+                                                    choice.first == Store.NEW_APP_REMOVE ||
+                                                    choice.first == Store.NEW_APP_BLOCK_FULL
                                                 ) {
                                                     NewApps.takeSnapshot(this@MainActivity)
                                                 }

@@ -88,6 +88,19 @@ object NewApps {
         val dpm = Policy.dpm(ctx)
         val admin = Policy.admin(ctx)
         val now = System.currentTimeMillis()
+        // Blocked outright: held like Lock, and the uninstall block on top, so there is
+        // no way back from inside the app. Lock leaves that road open on purpose.
+        if (chosen == Store.NEW_APP_BLOCK_FULL) {
+            val held = lock(ctx, dpm, admin, pkg)
+            Store.protect(ctx, pkg)
+            runCatching { dpm.setUninstallBlocked(admin, pkg, true) }
+            val outcome = if (held) "blocked completely" else "blocked, could not hold"
+            Store.addAutoBlocked(ctx, pkg, now, outcome)
+            RequestLog.add(
+                LogEntry(now, "new app blocked", pkg, "new apps", outcome)
+            )
+            return
+        }
         val outcome = if (chosen == Store.NEW_APP_REMOVE) {
             when {
                 uninstall(ctx, pkg) -> "removing$note"

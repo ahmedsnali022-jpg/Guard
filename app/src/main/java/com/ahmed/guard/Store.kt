@@ -219,6 +219,8 @@ object Store {
     const val NEW_APP_OFF = "off"
     const val NEW_APP_BLOCK = "block"
     const val NEW_APP_LOCK = "lock"
+    /** Held and blocked outright: no release path in the app at all. */
+    const val NEW_APP_BLOCK_FULL = "blockfull"
     const val NEW_APP_REMOVE = "remove"
 
     /**
@@ -230,7 +232,8 @@ object Store {
         val p = prefs(ctx)
         val stored = p.getString("new_app_action", null)
         if (stored == NEW_APP_OFF || stored == NEW_APP_BLOCK ||
-            stored == NEW_APP_LOCK || stored == NEW_APP_REMOVE
+            stored == NEW_APP_LOCK || stored == NEW_APP_REMOVE ||
+            stored == NEW_APP_BLOCK_FULL
         ) {
             return stored
         }
@@ -316,6 +319,7 @@ object Store {
     }
 
     private const val KEY_USER_CONTROL_APPLIED = "user_control_applied"
+    private const val KEY_APPS_CONTROL_REFUSED = "apps_control_refused"
     private const val KEY_UC_NEEDS_GLOBAL = "user_control_needs_global"
     private const val KEY_UC_UNSUPPORTED = "user_control_unsupported"
 
@@ -328,6 +332,14 @@ object Store {
     }
 
     /** This phone only honours the per-app list while the global restriction is on. */
+    /** He turned the phone-wide apps-control restriction off himself. Never re-arm it. */
+    fun appsControlRefused(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_APPS_CONTROL_REFUSED, false)
+
+    fun setAppsControlRefused(ctx: Context, value: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_APPS_CONTROL_REFUSED, value).commit()
+    }
+
     fun userControlNeedsGlobal(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_UC_NEEDS_GLOBAL, false)
 
     fun setUserControlNeedsGlobal(ctx: Context, value: Boolean) {

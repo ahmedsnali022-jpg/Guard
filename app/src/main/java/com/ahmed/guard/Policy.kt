@@ -522,22 +522,15 @@ object Policy {
         // The set call returns nothing, so the phone is asked what it now holds. A
         // package that is not in the answer is refused, not protected.
         var applied = attemptUserControl(dpm, admin, wanted)
+        // This used to switch the phone-wide restriction on by itself to make the per-app
+        // lock work. That restriction also stops every uninstall on the phone, so it turned
+        // a per-app promise into a whole-phone lock without a word on screen. It is never
+        // armed here now: the screen says the per-app lock is not honoured on this phone and
+        // offers the switch, and he decides.
         if (wanted.isNotEmpty() && !wanted.all { it in applied } && !Store.bool(ctx, Store.BLOCK_APPS_CONTROL)) {
-            // Some builds only honour the list while the global restriction is on.
-            val added = runCatching {
-                dpm.addUserRestriction(admin, UserManager.DISALLOW_APPS_CONTROL)
-            }.isSuccess
-            if (added) {
-                val again = attemptUserControl(dpm, admin, wanted)
-                if (wanted.all { it in again }) {
-                    // It works with the global switch, so keep it on and say why.
-                    Store.setBool(ctx, Store.BLOCK_APPS_CONTROL, true)
-                    Store.setUserControlNeedsGlobal(ctx, true)
-                    applied = again
-                } else {
-                    runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_APPS_CONTROL) }
-                }
-            }
+            Store.setUserControlNeedsGlobal(ctx, true)
+        } else if (wanted.all { it in applied }) {
+            Store.setUserControlNeedsGlobal(ctx, false)
         }
         // The app's own entry is an implementation detail, so it is not reported as
         // one of his protected apps.

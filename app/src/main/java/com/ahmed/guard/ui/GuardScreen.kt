@@ -411,8 +411,8 @@ fun loadState(ctx: Context): GuardState {
         appRules = rulesNow,
         usageAllowed = usageOk,
         userControlApps = Store.userControlApps(ctx),
-        userControlRefused = Store.userControlRefused(ctx),
         userControlNeedsGlobal = Store.userControlNeedsGlobal(ctx),
+        userControlRefused = Store.userControlRefused(ctx),
         userControlUnsupported = Store.userControlUnsupported(ctx),
         enabled = Store.bool(ctx, Store.ENABLED, true),
         uninstallSummary = Policy.uninstallSummary(ctx),
@@ -644,6 +644,19 @@ private fun Content(
         items(SWITCHES.filter { it.key in INSTALL_KEYS }) { row ->
             SwitchCard(row, state, editable, onToggle)
         }
+        if (state.userControlNeedsGlobal && state.values[Store.BLOCK_APPS_CONTROL] != true) {
+            item {
+                // Said out loud, with the cost in the same line: this switch also stops
+                // every uninstall on the phone. He decides, never the app.
+                StatusActionRow(
+                    label = stringResource(R.string.apps_control_needed),
+                    info = stringResource(R.string.apps_control_needed_hint),
+                    action = stringResource(R.string.turn_on),
+                    enabled = editable,
+                    onClick = { onToggle(Store.BLOCK_APPS_CONTROL, true) },
+                )
+            }
+        }
         item {
             // What happens to an app that arrives: off, block, lock or remove. The picker
             // itself is the dialog on the main screen; this is the way in to it.
@@ -652,6 +665,7 @@ private fun Content(
                 sub = when (com.ahmed.guard.Store.newAppAction(ctx)) {
                     com.ahmed.guard.Store.NEW_APP_BLOCK -> stringResource(R.string.new_apps_block_sub)
                     com.ahmed.guard.Store.NEW_APP_LOCK -> stringResource(R.string.new_apps_lock_sub)
+                    com.ahmed.guard.Store.NEW_APP_BLOCK_FULL -> stringResource(R.string.new_apps_block_full_sub)
                     com.ahmed.guard.Store.NEW_APP_REMOVE -> stringResource(R.string.new_apps_remove_sub)
                     else -> stringResource(R.string.new_apps_off_sub)
                 },
