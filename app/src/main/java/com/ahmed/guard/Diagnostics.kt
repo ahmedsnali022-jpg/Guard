@@ -110,6 +110,8 @@ object Diagnostics {
         sb.appendLine("UNINSTALL SWITCHES")
         sb.appendLine("  every-app switch: " + Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL))
         sb.appendLine("  protect list: " + Store.protectedApps(ctx).size + " apps")
+        sb.appendLine("  no-clear list: " + (Store.userControlApplied(ctx)).size + " apps")
+        sb.appendLine("  no-clear also blocks uninstall here: " + Store.noClearBlocksUninstall(ctx))
         sb.appendLine("  note says: " + Store.uninstallApplied(ctx).size + " packages")
         sb.appendLine("  last reconcile: " + (Policy.uninstallReport ?: "not run since this build"))
         return sb.toString()

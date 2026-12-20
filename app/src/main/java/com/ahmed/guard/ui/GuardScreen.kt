@@ -180,6 +180,8 @@ data class GuardState(
     /** Admins other than this app, whose restrictions survive a handover. */
     val foreignAdmins: List<String> = emptyList(),
     val userControlRefused: Set<String> = emptySet(),
+    /** True when this phone refuses uninstall for a no-clear app too. */
+    val noClearBlocksUninstall: Boolean = false,
     val userControlNeedsGlobal: Boolean = false,
     val userControlUnsupported: Boolean = false,
     val enabled: Boolean = true,
@@ -416,6 +418,7 @@ fun loadState(ctx: Context): GuardState {
         foreignAdmins = Policy.otherAdmins(ctx).map { it.packageName },
         userControlNeedsGlobal = Store.userControlNeedsGlobal(ctx),
         userControlRefused = Store.userControlRefused(ctx),
+        noClearBlocksUninstall = Store.noClearBlocksUninstall(ctx),
         userControlUnsupported = Store.userControlUnsupported(ctx),
         enabled = Store.bool(ctx, Store.ENABLED, true),
         uninstallSummary = Policy.uninstallSummary(ctx),
@@ -717,7 +720,9 @@ private fun Content(
                 label = stringResource(R.string.section_blocked),
                 sub = stringResource(
                     R.string.blocked_summary,
-                    state.blockedApps.size + state.appRules.values.count { it.mode != com.ahmed.guard.BlockMode.OFF },
+                    state.blockedApps.size +
+                        state.autoBlocked.size +
+                        state.appRules.values.count { it.mode != com.ahmed.guard.BlockMode.OFF },
                 ),
                 info = stringResource(R.string.blocked_hint),
                 action = stringResource(R.string.manage),
@@ -736,10 +741,24 @@ private fun Content(
         item {
             ActionRow(
                 label = stringResource(R.string.protect_row_title),
-                sub = when {
-                    state.values[Store.BLOCK_ALL_UNINSTALL] == true -> stringResource(R.string.uninstall_all_sub)
-                    state.protectedApps.isEmpty() -> stringResource(R.string.uninstall_none_sub)
-                    else -> stringResource(R.string.protect_summary, state.protectedApps.size)
+                // The same number the Protect screen shows: no-uninstall plus no-clear.
+                // The row used to count one of the two, so it read None while the screen
+                // behind it said one app was protected.
+                sub = run {
+                    val noClear = state.userControlApps - state.userControlRefused
+                    // Exactly the Protect screen's own count: one app with both flags is
+                    // one app, not two.
+                    val total = state.installedApps.count {
+                        it.first in state.protectedApps || it.first in noClear
+                    }
+                    when {
+                        state.values[Store.BLOCK_ALL_UNINSTALL] == true ->
+                            stringResource(R.string.uninstall_all_sub)
+                        total == 0 -> stringResource(R.string.uninstall_none_sub)
+                        state.noClearBlocksUninstall ->
+                            stringResource(R.string.protect_summary_no_clear_tied, total)
+                        else -> stringResource(R.string.protect_summary, total)
+                    }
                 },
                 info = stringResource(R.string.protect_row_hint),
                 action = stringResource(R.string.manage),

@@ -377,6 +377,7 @@
         <item quantity="other">%d apps protected</item>
     </plurals>
     <string name="protect_row_title">Protect apps</string>
+    <string name="protect_summary_no_clear_tied">%1$d apps protected · this phone also refuses uninstall for a no-clear app</string>
     <string name="protect_summary">%1$d apps with no uninstall</string>
     <string name="protect_row_hint">Two ticks per app: block uninstall, and stop the app\'s data being cleared or the app being force-stopped. The switch in the apps list above is different: it applies to every app at once.</string>
     <string name="protect_screen_title">Protect apps</string>

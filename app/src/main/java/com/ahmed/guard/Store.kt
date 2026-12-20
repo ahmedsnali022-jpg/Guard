@@ -432,6 +432,18 @@ object Store {
     }
 
     /** What the phone refused the last time the list was applied. */
+    // Set by the policy pass when the phone refuses uninstall for a package whose only
+    // protection is no-clear. Some ROMs tie the two together; this is how the screen can
+    // say so instead of letting him find out by trying.
+    private const val KEY_NO_CLEAR_BLOCKS_UNINSTALL = "no_clear_blocks_uninstall"
+
+    fun noClearBlocksUninstall(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_NO_CLEAR_BLOCKS_UNINSTALL, false)
+
+    fun setNoClearBlocksUninstall(ctx: Context, value: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_NO_CLEAR_BLOCKS_UNINSTALL, value).commit()
+    }
+
     fun userControlRefused(ctx: Context): Set<String> =
         prefs(ctx).getStringSet(KEY_USER_CONTROL_REFUSED, null)?.toSet() ?: emptySet()
 

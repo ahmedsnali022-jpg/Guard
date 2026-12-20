@@ -380,6 +380,14 @@ object Policy {
             }
         }
         runCatching { applyUserControl(ctx, dpm, admin) }.onFailure { fail("App protection", it) }
+        // Some phones refuse uninstall for a package whose only protection is no-clear.
+        // Detect it once and say it, so the two switches are not silently the same switch.
+        runCatching {
+            val onlyNoClear = Store.userControlApplied(ctx) - Store.protectedApps(ctx) - pkg
+            val tied = onlyNoClear.isNotEmpty() &&
+                onlyNoClear.any { runCatching { dpm.isUninstallBlocked(admin, it) }.getOrDefault(false) }
+            Store.setNoClearBlocksUninstall(ctx, tied)
+        }
 
         // 8. Guard can never be uninstalled. Step 6 covers it too; this is the belt that
         // keeps it true even if the list is emptied while the app is running.
