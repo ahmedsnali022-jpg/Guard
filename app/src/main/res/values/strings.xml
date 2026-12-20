@@ -227,6 +227,9 @@
     <string name="dns_host_label">DoT hostname</string>
     <string name="apply">Apply</string>
     <string name="password">Password</string>
+    <string name="no_password_set">No password is set for this app, so nothing is asked. Set one first if you want this guarded.</string>
+    <string name="password_required">The password is required to change this.</string>
+    <string name="unlock_first">Unlock the app first.</string>
     <string name="dns_off">Off</string>
     <string name="dns_presets">Presets</string>
     <string name="sw_block_store">Block new apps</string>

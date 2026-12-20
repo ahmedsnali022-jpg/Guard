@@ -300,6 +300,15 @@ object Policy {
         runCatching { releasePinsOnce(ctx, dpm, admin) }.onFailure { fail("Permissions", it) }
         // Apps he does not want cleared or force-stopped. The whole list is sent
         // every time, so a reboot or a re-apply puts it back exactly as it was.
+        // One-time cleanup for a restriction an older build armed by itself. It also stops
+        // every uninstall on the phone, and leaving it on made uninstalling impossible until
+        // device ownership was dropped. The flag below was only ever set by that old path.
+        runCatching {
+            if (Store.userControlNeedsGlobal(ctx) && Store.bool(ctx, Store.BLOCK_APPS_CONTROL)) {
+                Store.setBool(ctx, Store.BLOCK_APPS_CONTROL, false)
+                Store.setUserControlNeedsGlobal(ctx, false)
+            }
+        }
         runCatching { applyUserControl(ctx, dpm, admin) }.onFailure { fail("App protection", it) }
 
         // 8. Guard can never be uninstalled. Step 6 covers it too; this is the belt that

@@ -854,6 +854,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showNewAppAction) {
+                    // The password is part of this dialog, not a second one behind it. It is
+                    // shown from the start, so there is no path where a choice is written
+                    // and no password was ever asked for.
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { showNewAppAction = false },
                         title = { androidx.compose.material3.Text(getString(R.string.new_app_action_title)) },
@@ -868,18 +871,8 @@ class MainActivity : ComponentActivity() {
                                 )) {
                                     androidx.compose.material3.TextButton(
                                         onClick = {
-                                            if (!canEdit()) {
-                                                showNewAppAction = false
-                                            } else if (!Pin.isSet(this@MainActivity)) {
-                                                applyNewAppChoice(choice.first)
-                                            } else {
-                                                // The password is asked for in this same dialog.
-                                                // Asking it elsewhere left a path where the choice
-                                                // was written with no password at all.
-                                                newAppChoice = choice.first
-                                                newAppPassword = ""
-                                                newAppError = null
-                                            }
+                                            newAppChoice = choice.first
+                                            newAppError = null
                                         },
                                     ) {
                                         androidx.compose.material3.Text(
@@ -888,11 +881,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 }
-                            }
-                        },
-                        confirmButton = {
-                            androidx.compose.foundation.layout.Row {
-                                if (newAppChoice.isNotEmpty()) {
+                                if (Pin.isSet(this@MainActivity)) {
                                     androidx.compose.material3.OutlinedTextField(
                                         value = newAppPassword,
                                         onValueChange = {
@@ -902,23 +891,38 @@ class MainActivity : ComponentActivity() {
                                         label = { androidx.compose.material3.Text(getString(R.string.password)) },
                                         singleLine = true,
                                     )
-                                    androidx.compose.material3.TextButton(
-                                        onClick = {
-                                            val problem = checkPassword(newAppPassword)
-                                            if (problem == null) {
-                                                applyNewAppChoice(newAppChoice)
-                                            } else {
-                                                newAppError = problem
-                                            }
-                                        },
-                                    ) {
-                                        androidx.compose.material3.Text(getString(R.string.apply))
-                                    }
                                 } else {
-                                    androidx.compose.material3.TextButton(onClick = { showNewAppAction = false }) {
-                                        androidx.compose.material3.Text(getString(R.string.close))
-                                    }
+                                    androidx.compose.material3.Text(
+                                        getString(R.string.no_password_set),
+                                        fontSize = 12.sp,
+                                    )
                                 }
+                                if (newAppError != null) {
+                                    androidx.compose.material3.Text(
+                                        newAppError ?: "",
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    if (newAppChoice.isEmpty()) {
+                                        showNewAppAction = false
+                                    } else if (!canEdit()) {
+                                        newAppError = getString(R.string.unlock_first)
+                                    } else {
+                                        val problem = applyNewAppChoice(newAppChoice, newAppPassword)
+                                        if (problem == null) {
+                                            showNewAppAction = false
+                                        } else {
+                                            newAppError = problem
+                                        }
+                                    }
+                                },
+                            ) {
+                                androidx.compose.material3.Text(getString(R.string.apply))
                             }
                         },
                     )
@@ -962,8 +966,17 @@ class MainActivity : ComponentActivity() {
      * app uses. Every switch and every removal goes through here, so a control added
      * later cannot quietly skip it.
      */
-    /** Writes the New apps choice and puts it into force. Reached only past the password. */
-    private fun applyNewAppChoice(choice: String) {
+    /**
+     * Writes the New apps choice and puts it into force. The password is checked here, at the
+     * write, so no screen and no future caller can write this setting without it.
+     * @return null when it was applied, or the problem to show.
+     */
+    private fun applyNewAppChoice(choice: String, password: String?): String? {
+        if (Pin.isSet(this)) {
+            if (password.isNullOrEmpty()) return getString(R.string.password_required)
+            val problem = checkPassword(password)
+            if (problem != null) return problem
+        }
         Store.setNewAppAction(this, choice)
         // "New" means "arrived after this choice", so the list of what is already here is
         // taken now for the choices that hold an app.
@@ -977,7 +990,9 @@ class MainActivity : ComponentActivity() {
         showNewAppAction = false
         newAppChoice = ""
         newAppPassword = ""
+        newAppError = null
         reload()
+        return null
     }
 
     private fun guarded(weakens: Boolean, action: () -> Unit) {
