@@ -77,11 +77,11 @@ object NewApps {
      * apps that are hidden. A fresh install of an app he once removed was in that list,
      * so it was treated as old and the choice did nothing. That is the bug this replaces.
      */
-    private fun isNew(ctx: Context, pkg: String): Boolean {
+    private fun isNew(ctx: Context, pkg: String, known: Map<String, Long>? = null): Boolean {
         // An app he let go by hand stays let go, even though it arrived after the choice.
         if (pkg in Store.released(ctx)) return false
         val since = Store.newAppSince(ctx)
-        val installedAt = Store.firstInstallTimes(ctx)[pkg]
+        val installedAt = (known ?: Store.firstInstallTimes(ctx))[pkg]
         if (since > 0L && installedAt != null) return installedAt >= since - SLACK_MS
         val snapshot = Store.snapshot(ctx)
         if (snapshot.isEmpty()) return false
@@ -89,7 +89,7 @@ object NewApps {
     }
 
     /** Decides what to do with one arriving package. */
-    fun handle(ctx: Context, pkg: String) {
+    fun handle(ctx: Context, pkg: String, installedAt: Map<String, Long>? = null) {
         if (pkg == ctx.packageName) return
         if (!Policy.isDeviceOwner(ctx)) return
         val newApps = newAppsActive(ctx)
@@ -122,7 +122,7 @@ object NewApps {
             Store.setSnapshot(ctx, Store.allPackages(ctx) - pkg)
             Store.setNewAppSince(ctx, System.currentTimeMillis())
         }
-        if (!isNew(ctx, pkg)) return
+        if (!isNew(ctx, pkg, installedAt)) return
         lastSeenPkg = pkg
         lastSeenAt = System.currentTimeMillis()
 
@@ -146,13 +146,19 @@ object NewApps {
         // Blocked outright: held like Lock, and the uninstall block on top, so there is
         // no way back from inside the app. Lock leaves that road open on purpose.
         if (chosen == Store.NEW_APP_BLOCK_FULL) {
-            val held = lock(ctx, dpm, admin, pkg)
+            val held = hold(ctx, dpm, admin, pkg)
             // Not the Protect list: that list is his own, and putting a blocked app in it
             // made the app look like a protection he chose and made it re-register every
             // time he took the entry out. The Blocked list and the uninstall block are
             // enough, and the reconcile keeps the block alive from the decision below.
             runCatching { dpm.setUninstallBlocked(admin, pkg, true) }
-            val outcome = if (held) "blocked completely" else "blocked, could not hold"
+            val outcome = when {
+                runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false) ->
+                    "blocked completely"
+                runCatching { dpm.isApplicationHidden(admin, pkg) }.getOrDefault(false) ->
+                    "blocked completely (hidden)"
+                else -> "blocked, could not hold"
+            }
             lastDecision = outcome
             Store.addAutoBlocked(ctx, pkg, now, outcome)
             RequestLog.add(
@@ -272,6 +278,7 @@ object NewApps {
         val dpm = Policy.dpm(ctx)
         val admin = Policy.admin(ctx)
         runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), false) }
+        runCatching { dpm.setApplicationHidden(admin, pkg, false) }
         runCatching { dpm.setUninstallBlocked(admin, pkg, false) }
         Store.setSuspendedBefore(ctx, Store.suspendedBefore(ctx) - pkg)
         Store.unprotect(ctx, pkg)
@@ -309,7 +316,7 @@ object NewApps {
         if (installed.isEmpty()) return
         for (pkg in installed.keys) {
             if (pkg == ctx.packageName) continue
-            runCatching { handle(ctx, pkg) }
+            runCatching { handle(ctx, pkg, installed) }
         }
     }
 
@@ -375,6 +382,7 @@ object NewApps {
         for (pkg in held) {
             runCatching {
                 Policy.dpm(ctx).setPackagesSuspended(Policy.admin(ctx), arrayOf(pkg), false)
+                Policy.dpm(ctx).setApplicationHidden(Policy.admin(ctx), pkg, false)
                 Policy.dpm(ctx).setUninstallBlocked(Policy.admin(ctx), pkg, false)
                 Store.unprotect(ctx, pkg)
                 Store.addReleased(ctx, pkg)
@@ -385,6 +393,7 @@ object NewApps {
         for (entry in Store.autoBlocked(ctx)) {
             runCatching {
                 Policy.dpm(ctx).setPackagesSuspended(Policy.admin(ctx), arrayOf(entry.first), false)
+                Policy.dpm(ctx).setApplicationHidden(Policy.admin(ctx), entry.first, false)
                 Policy.dpm(ctx).setUninstallBlocked(Policy.admin(ctx), entry.first, false)
                 Store.unprotect(ctx, entry.first)
                 Store.addReleased(ctx, entry.first)
@@ -396,14 +405,33 @@ object NewApps {
         return released
     }
 
+    /**
+     * Stops an app opening. Suspension is the right mechanism, but the phone is asked
+     * afterwards whether it took it: setPackagesSuspended returns the packages it could
+     * not suspend and this used to be read as success, which is how BLOCK COMPLETELY
+     * ended up doing nothing but locking uninstall. If suspension was refused, the app is
+     * hidden instead, which also takes it off the launcher and stops it running.
+     */
+    private fun hold(
+        ctx: Context,
+        dpm: android.app.admin.DevicePolicyManager,
+        admin: android.content.ComponentName,
+        pkg: String,
+    ): Boolean {
+        runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), true) }
+        if (runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false)) {
+            Store.setSuspendedBefore(ctx, Store.suspendedBefore(ctx) + pkg)
+            return true
+        }
+        val hidden = runCatching { dpm.setApplicationHidden(admin, pkg, true) }.getOrDefault(false)
+        if (hidden) Store.setSuspendedBefore(ctx, Store.suspendedBefore(ctx) + pkg)
+        return hidden
+    }
+
     private fun lock(
         ctx: Context,
         dpm: android.app.admin.DevicePolicyManager,
         admin: android.content.ComponentName,
         pkg: String,
-    ): Boolean = runCatching {
-        dpm.setPackagesSuspended(admin, arrayOf(pkg), true)
-        Store.setSuspendedBefore(ctx, Store.suspendedBefore(ctx) + pkg)
-        true
-    }.getOrDefault(false)
+    ): Boolean = hold(ctx, dpm, admin, pkg)
 }

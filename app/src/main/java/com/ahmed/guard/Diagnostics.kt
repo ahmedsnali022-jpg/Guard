@@ -60,6 +60,13 @@ object Diagnostics {
         }
         sb.appendLine()
 
+        val hidden = installed.filter {
+            runCatching { dpm?.isApplicationHidden(admin, it) ?: false }.getOrDefault(false)
+        }
+        sb.appendLine("APPS HIDDEN BY GUARD")
+        if (hidden.isEmpty()) sb.appendLine("  none") else for (pkg in hidden) sb.appendLine("  " + pkg)
+        sb.appendLine()
+
         val held = installed.filter {
             runCatching { dpm?.isPackageSuspended(admin, it) ?: false }.getOrDefault(false)
         }

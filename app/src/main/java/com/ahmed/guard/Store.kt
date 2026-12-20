@@ -228,7 +228,13 @@ object Store {
             .sortedByDescending { it.second }
 
     fun addAutoBlocked(ctx: Context, pkg: String, at: Long, action: String = "removed") =
-        editSet(ctx, KEY_AUTO_BLOCKED) { it.add("$pkg|$at|$action") }
+        editSet(ctx, KEY_AUTO_BLOCKED) { set ->
+            // One row per package. A set keyed on the timestamp let the same arrival be
+            // written again and again, and the list read as ten decisions where there
+            // was one.
+            set.removeAll { it.substringBefore('|') == pkg }
+            set.add("$pkg|$at|$action")
+        }
 
     /** Rewrites the outcome for a package already in the list, keeping its time. */
     fun updateAutoBlocked(ctx: Context, pkg: String, action: String) {
