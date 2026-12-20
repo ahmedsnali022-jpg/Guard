@@ -63,6 +63,15 @@ object Diagnostics {
         val held = installed.filter {
             runCatching { dpm?.isPackageSuspended(admin, it) ?: false }.getOrDefault(false)
         }
+        sb.appendLine("DECISIONS ON ARRIVING APPS")
+        val decisions = Store.autoBlocked(ctx)
+        if (decisions.isEmpty()) sb.appendLine("  none")
+        else for ((pkg, at, outcome) in decisions.take(10)) {
+            sb.appendLine("  " + pkg + " · " + outcome + " · " + ago(at) + " ago")
+        }
+        sb.appendLine("  let go by hand: " + (Store.released(ctx).size) + " apps")
+        sb.appendLine()
+
         sb.appendLine("APPS HELD (SUSPENDED) BY GUARD")
         if (held.isEmpty()) sb.appendLine("  none") else for (pkg in held) sb.appendLine("  " + pkg)
         sb.appendLine()

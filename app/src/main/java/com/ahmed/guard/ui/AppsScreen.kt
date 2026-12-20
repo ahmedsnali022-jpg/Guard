@@ -47,6 +47,9 @@ fun AppsScreen(
     apps: List<Pair<String, String>>,
     rules: Map<String, AppRule>,
     manual: Set<String>,
+    /** Apps New apps held, with what was done to them, so they show here and can be let go. */
+    held: Map<String, String> = emptyMap(),
+    onReleaseHeld: (String) -> Unit = {},
     editable: Boolean,
     usageAllowed: Boolean,
     onSave: (String, BlockMode, AppRule) -> Unit,
@@ -89,6 +92,25 @@ fun AppsScreen(
         val filtered = if (query.isBlank()) apps else apps.filter { it.second.contains(query, true) }
         LazyColumn(Modifier.fillMaxWidth()) {
             items(filtered) { (pkg, name) ->
+                val heldText = held[pkg]
+                if (heldText != null) {
+                    Column(Modifier.fillMaxWidth()) {
+                        ListRow(
+                            title = name,
+                            subtitle = stringResource(R.string.held_sub, heldText),
+                            onClick = null,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(end = 20.dp),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(onClick = { onReleaseHeld(pkg) }, enabled = editable) {
+                                Text(stringResource(R.string.release_one), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    return@items
+                }
                 val rule = rules[pkg]
                 val state = when {
                     manual.contains(pkg) || rule?.mode == BlockMode.ALWAYS -> stringResource(R.string.mode_always)

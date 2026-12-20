@@ -315,7 +315,15 @@ object Policy {
             val blockAll = Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL)
             val installed = ctx.packageManager.getInstalledApplications(0).map { it.packageName }
             Store.pruneProtected(ctx, installed.toSet())
-            val wanted = if (blockAll) installed.toSet() + pkg else Store.protectedApps(ctx) + pkg
+            // A blocked-completely app keeps its uninstall block from the decision list,
+            // not from the Protect list, so the Protect list stays his own.
+            runCatching { NewApps.cleanupProtectList(ctx) }
+            val blockedFull = Store.autoBlocked(ctx)
+                .filter { it.third.startsWith("block") }
+                .map { it.first }
+                .toSet()
+            val wanted = if (blockAll) installed.toSet() + pkg
+            else Store.protectedApps(ctx) + blockedFull + pkg
             // The stored list is a note, not the truth. The phone is asked which packages
             // it is actually refusing to uninstall, because a note that went missing left
             // every app on the phone un-uninstallable while the row read None, and nothing

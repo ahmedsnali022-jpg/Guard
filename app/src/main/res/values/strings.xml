@@ -404,6 +404,8 @@
     <string name="new_apps_block_full_sub">BLOCK COMPLETELY: held and unremovable</string>
     <string name="new_apps_remove_sub">UNINSTALL: a new app is removed within seconds</string>
     <string name="new_app_locked">Unlock the app first, then choose again.</string>
+    <string name="release_one">Release</string>
+    <string name="held_sub">New app: %1$s</string>
     <string name="diag_row">Diagnostics</string>
     <string name="diag_row_sub">the phone&#8217;s own answer</string>
     <string name="diag_hint">Every restriction the phone reports, every admin app on it, and every app it refuses to uninstall, read from the phone itself. Nothing here comes from Device owner&#8217;s own notes, so it can be trusted when the two disagree. Copy it and send it.</string>

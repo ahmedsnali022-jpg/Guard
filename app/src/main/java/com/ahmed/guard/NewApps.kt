@@ -78,6 +78,8 @@ object NewApps {
      * so it was treated as old and the choice did nothing. That is the bug this replaces.
      */
     private fun isNew(ctx: Context, pkg: String): Boolean {
+        // An app he let go by hand stays let go, even though it arrived after the choice.
+        if (pkg in Store.released(ctx)) return false
         val since = Store.newAppSince(ctx)
         val installedAt = Store.firstInstallTimes(ctx)[pkg]
         if (since > 0L && installedAt != null) return installedAt >= since - SLACK_MS
@@ -106,6 +108,13 @@ object NewApps {
             // twice. After that, a reinstall is a new arrival again.
             val justNow = System.currentTimeMillis() - prior.second < 15_000L
             if (held || justNow) return
+            // A decision already written for this same install is not written again.
+            // This is what used to put a released app straight back on the list: the
+            // install time still says "new", so every pass re-decided it.
+            if (prior.third.startsWith("block")) {
+                val installedAt = Store.firstInstallTimes(ctx)[pkg] ?: 0L
+                if (installedAt <= prior.second + 5_000L) return
+            }
         }
         if (Store.newAppSince(ctx) <= 0L) {
             // Nothing to compare against yet: anchor on now, with this app left out, so an
@@ -138,7 +147,10 @@ object NewApps {
         // no way back from inside the app. Lock leaves that road open on purpose.
         if (chosen == Store.NEW_APP_BLOCK_FULL) {
             val held = lock(ctx, dpm, admin, pkg)
-            Store.protect(ctx, pkg)
+            // Not the Protect list: that list is his own, and putting a blocked app in it
+            // made the app look like a protection he chose and made it re-register every
+            // time he took the entry out. The Blocked list and the uninstall block are
+            // enough, and the reconcile keeps the block alive from the decision below.
             runCatching { dpm.setUninstallBlocked(admin, pkg, true) }
             val outcome = if (held) "blocked completely" else "blocked, could not hold"
             lastDecision = outcome
@@ -250,6 +262,35 @@ object NewApps {
         Store.updateAutoBlocked(ctx, pkg, text)
     }
 
+    /**
+     * Lets one held app go: unsuspended, uninstall block lifted, entry dropped, and marked
+     * as let go so the next pass does not decide it again. The way back out for a single
+     * app, instead of releasing everything at once.
+     */
+    fun releaseOne(ctx: Context, pkg: String): Boolean {
+        if (!Policy.isDeviceOwner(ctx)) return false
+        val dpm = Policy.dpm(ctx)
+        val admin = Policy.admin(ctx)
+        runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), false) }
+        runCatching { dpm.setUninstallBlocked(admin, pkg, false) }
+        Store.setSuspendedBefore(ctx, Store.suspendedBefore(ctx) - pkg)
+        Store.unprotect(ctx, pkg)
+        Store.removeAutoBlocked(ctx, pkg)
+        Store.addReleased(ctx, pkg)
+        RequestLog.note("released " + pkg)
+        return true
+    }
+
+    /**
+     * An older build wrote every blocked app into the Protect list. That is why a blocked
+     * app showed up there as "no uninstall", and why taking the entry out looked like it
+     * came back. The decision list owns those now, so the Protect list is cleaned once.
+     */
+    fun cleanupProtectList(ctx: Context) {
+        val blocked = Store.autoBlocked(ctx).filter { it.third.startsWith("block") }.map { it.first }
+        for (pkg in blocked) Store.unprotect(ctx, pkg)
+    }
+
     /** Compares the phone's package list with the snapshot and handles what is new. */
     fun poll(ctx: Context) {
         if (!Policy.isDeviceOwner(ctx)) return
@@ -334,7 +375,19 @@ object NewApps {
         for (pkg in held) {
             runCatching {
                 Policy.dpm(ctx).setPackagesSuspended(Policy.admin(ctx), arrayOf(pkg), false)
+                Policy.dpm(ctx).setUninstallBlocked(Policy.admin(ctx), pkg, false)
+                Store.unprotect(ctx, pkg)
+                Store.addReleased(ctx, pkg)
                 released++
+            }
+        }
+        // Anything else still on the decision list is let go too, or it would come back.
+        for (entry in Store.autoBlocked(ctx)) {
+            runCatching {
+                Policy.dpm(ctx).setPackagesSuspended(Policy.admin(ctx), arrayOf(entry.first), false)
+                Policy.dpm(ctx).setUninstallBlocked(Policy.admin(ctx), entry.first, false)
+                Store.unprotect(ctx, entry.first)
+                Store.addReleased(ctx, entry.first)
             }
         }
         Store.setSuspendedBefore(ctx, emptySet())

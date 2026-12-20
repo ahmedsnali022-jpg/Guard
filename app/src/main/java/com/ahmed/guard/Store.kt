@@ -279,11 +279,34 @@ object Store {
         prefs(ctx).edit()
             .putString("new_app_action", action)
             .putLong("new_app_action_at", System.currentTimeMillis())
+            .remove("released_by_hand")
             .commit()
     }
 
     /** When the New apps choice was last written. Zero if it never was. */
     fun newAppActionAt(ctx: Context): Long = prefs(ctx).getLong("new_app_action_at", 0L)
+
+    /** Drops one entry, so a released app is not decided again by the next pass. */
+    fun removeAutoBlocked(ctx: Context, pkg: String) {
+        val current = autoBlocked(ctx).filter { it.first != pkg }
+            .map { "${it.first}|${it.second}|${it.third}" }
+            .toHashSet()
+        prefs(ctx).edit().putStringSet(KEY_AUTO_BLOCKED, current).commit()
+    }
+
+    // Apps he let go by hand. A released app is installed after the choice was made, so
+    // the install time alone would call it new again and block it a second time. This is
+    // the one thing that outranks that rule, and a new choice clears it.
+    private const val KEY_RELEASED = "released_by_hand"
+
+    fun released(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_RELEASED, null)?.toSet() ?: emptySet()
+
+    fun addReleased(ctx: Context, pkg: String) = editSet(ctx, KEY_RELEASED) { it.add(pkg) }
+
+    fun clearReleased(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_RELEASED).commit()
+    }
 
     fun clearAutoBlocked(ctx: Context) {
         prefs(ctx).edit().remove(KEY_AUTO_BLOCKED).commit()

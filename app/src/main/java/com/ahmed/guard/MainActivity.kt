@@ -648,6 +648,13 @@ class MainActivity : ComponentActivity() {
                         apps = state.installedApps,
                         rules = state.appRules,
                         manual = state.blockedApps,
+                        held = state.autoBlocked.associate { it.first to it.third },
+                        onReleaseHeld = { pkg ->
+                            if (canEdit()) guarded(true) {
+                                NewApps.releaseOne(this, pkg)
+                                reload()
+                            }
+                        },
                         editable = canEdit(),
                         usageAllowed = state.usageAllowed,
                         onSave = { pkg, mode, rule ->

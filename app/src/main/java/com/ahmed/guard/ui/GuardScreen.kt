@@ -459,6 +459,7 @@ fun GuardScreen(
     onToggleBlocked: (String, Boolean) -> Unit = { _, _ -> },
     onToggleHideBlocked: (Boolean) -> Unit = {},
     onClearAutoBlocked: () -> Unit = {},
+    onReleaseHeld: (String) -> Unit = {},
     onOpenInstallWindow: () -> Unit = {},
     onImportSettings: () -> Unit = {},
     onToggleBlockAllUninstall: (Boolean) -> Unit = {},
@@ -537,6 +538,7 @@ fun GuardScreen(
                 onToggleBlocked = onToggleBlocked,
                 onToggleHideBlocked = onToggleHideBlocked,
                 onClearAutoBlocked = onClearAutoBlocked,
+                onReleaseHeld = onReleaseHeld,
                 onOpenInstallWindow = onOpenInstallWindow,
                 onImportSettings = onImportSettings,
                 onToggleBlockAllUninstall = onToggleBlockAllUninstall,
@@ -585,6 +587,7 @@ private fun Content(
     onToggleBlocked: (String, Boolean) -> Unit,
     onToggleHideBlocked: (Boolean) -> Unit,
     onClearAutoBlocked: () -> Unit,
+    onReleaseHeld: (String) -> Unit,
     onOpenInstallWindow: () -> Unit,
     onImportSettings: () -> Unit,
     onToggleBlockAllUninstall: (Boolean) -> Unit,
@@ -1461,6 +1464,7 @@ private fun BlockedAppsCard(
     editable: Boolean,
     onToggleHide: (Boolean) -> Unit,
     onClearAuto: () -> Unit,
+    onReleaseHeld: (String) -> Unit,
     onManage: () -> Unit,
 ) {
     var blockedInfo by remember { mutableStateOf(false) }
@@ -1511,7 +1515,18 @@ private fun BlockedAppsCard(
                 modifier = Modifier.padding(top = 8.dp),
             )
             for ((pkg, at, action) in state.autoBlocked.take(6)) {
-                Text("$pkg  ·  $action  ·  ${fmt(at)}", color = TextDim, fontSize = 12.sp)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("$pkg  ·  $action  ·  ${fmt(at)}", color = TextDim, fontSize = 12.sp)
+                    // One app at a time. The only way out used to be releasing the whole
+                    // list, which is why a single app felt stuck.
+                    TextButton(onClick = { onReleaseHeld(pkg) }, enabled = editable) {
+                        Text(stringResource(R.string.release_one), fontSize = 12.sp)
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 SmallButton(stringResource(R.string.clear), onClearAuto, editable)
