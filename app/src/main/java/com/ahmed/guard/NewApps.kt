@@ -253,9 +253,11 @@ object NewApps {
     /** Compares the phone's package list with the snapshot and handles what is new. */
     fun poll(ctx: Context) {
         if (!Policy.isDeviceOwner(ctx)) return
-        if (!watching(ctx)) return
+        // Counted before the watching check, so a dump can tell "the choice is off"
+        // apart from "nothing is running". Those are different problems.
         lastPollAt = System.currentTimeMillis()
         lastPollCount++
+        if (!watching(ctx)) return
         // Never look at the list without an anchor: with none, every app on the phone
         // would count as new, which would lock the whole phone the first time it ran.
         if (Store.newAppSince(ctx) <= 0L) ensureSnapshot(ctx)

@@ -86,7 +86,12 @@ object Diagnostics {
         val since = Store.newAppSince(ctx)
         sb.appendLine("  counting new since: " + if (since <= 0L) "not set" else ago(since) + " ago")
         sb.appendLine("  apps known then: " + Store.snapshot(ctx).size)
-        sb.appendLine("  uninstall note: " + (Store.uninstallApplied(ctx).size) + " packages")
+        sb.appendLine()
+        sb.appendLine("UNINSTALL SWITCHES")
+        sb.appendLine("  every-app switch: " + Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL))
+        sb.appendLine("  protect list: " + Store.protectedApps(ctx).size + " apps")
+        sb.appendLine("  note says: " + Store.uninstallApplied(ctx).size + " packages")
+        sb.appendLine("  last reconcile: " + (Policy.uninstallReport ?: "not run since this build"))
         return sb.toString()
     }
 

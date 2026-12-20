@@ -406,6 +406,7 @@
     <string name="diag_row">Diagnostics</string>
     <string name="diag_row_sub">the phone&#8217;s own answer</string>
     <string name="diag_hint">Every restriction the phone reports, every admin app on it, and every app it refuses to uninstall, read from the phone itself. Nothing here comes from Device owner&#8217;s own notes, so it can be trusted when the two disagree. Copy it and send it.</string>
+    <string name="diag_clear_uninstall">Clear uninstall blocks now</string>
     <string name="diag_title">What the phone says</string>
     <string name="diag_reading">Reading the phone&#8230;</string>
     <string name="diag_open">Open</string>

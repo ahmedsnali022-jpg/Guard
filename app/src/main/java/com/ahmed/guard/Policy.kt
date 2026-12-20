@@ -42,6 +42,45 @@ object Policy {
     @Volatile
     var uninstallBlockedCount: Int = 0
 
+    /** What the last uninstall reconcile did, in one line, for the Diagnostics screen. */
+    @Volatile
+    var uninstallReport: String? = null
+
+    /**
+     * Takes the uninstall block off every app on the phone except Guard and the Protect
+     * list, and turns off the "every app" switch that put it there. This is the manual
+     * version of the reconcile, for when the automatic one is somehow still not landing:
+     * it ignores every stored note and every switch, and reads only the phone.
+     * Must be called off the main thread.
+     */
+    fun forceClearUninstallBlocks(ctx: Context): String {
+        if (!isDeviceOwner(ctx)) return "not device owner"
+        val d = dpm(ctx)
+        val a = admin(ctx)
+        val wasAll = Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL)
+        Store.setBool(ctx, Store.BLOCK_ALL_UNINSTALL, false)
+        val installed = runCatching {
+            ctx.packageManager.getInstalledApplications(0).map { it.packageName }
+        }.getOrDefault(emptyList())
+        val keep = Store.protectedApps(ctx) + ctx.packageName
+        var cleared = 0
+        var failed = 0
+        for (p in installed) {
+            if (p in keep) continue
+            runCatching { d.setUninstallBlocked(a, p, false) }
+                .onSuccess { cleared++ }
+                .onFailure { failed++ }
+        }
+        for (p in keep) runCatching { d.setUninstallBlocked(a, p, true) }
+        Store.setUninstallApplied(ctx, keep)
+        uninstallBlockedCount = keep.size
+        val still = installed.count { runCatching { d.isUninstallBlocked(a, it) }.getOrDefault(false) }
+        val report = "cleared " + cleared + ", failed " + failed + ", kept " + keep.size +
+            ", phone still holds " + still + if (wasAll) ", every-app switch turned off" else ""
+        uninstallReport = report
+        return report
+    }
+
     /** Set when the DNS server he chose did not answer and the network's own was used. */
     @Volatile
     var upstreamNotice: String? = null
@@ -290,10 +329,24 @@ object Policy {
                 }.toSet()
                 val toSet = wanted - onPhone
                 val toClear = onPhone - wanted
-                for (gone in toClear) runCatching { d.setUninstallBlocked(a, gone, false) }
-                for (keep in toSet) runCatching { d.setUninstallBlocked(a, keep, true) }
+                var failed = 0
+                for (gone in toClear) {
+                    runCatching { d.setUninstallBlocked(a, gone, false) }.onFailure { failed++ }
+                }
+                for (keep in toSet) {
+                    runCatching { d.setUninstallBlocked(a, keep, true) }.onFailure { failed++ }
+                }
                 Store.setUninstallApplied(ctx, wanted)
                 uninstallBlockedCount = wanted.size
+                // One line kept for the Diagnostics screen: what the phone held, what the
+                // list wanted, and what was written. Without it the next question is
+                // again "why did it not clear", which has already cost him hours.
+                uninstallReport = "every-app switch: " + blockAll +
+                    ", list wants " + wanted.size +
+                    ", phone had " + onPhone.size +
+                    ", cleared " + toClear.size +
+                    ", set " + toSet.size +
+                    (if (failed > 0) ", failed " + failed else "")
             }.start()
             Store.setUninstallAllApplied(ctx, blockAll)
         }.onFailure { fail("Uninstall", it) }

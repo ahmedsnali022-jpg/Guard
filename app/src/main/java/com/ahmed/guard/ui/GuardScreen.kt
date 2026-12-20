@@ -1599,6 +1599,26 @@ private fun StatusBlock(state: GuardState) {
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                     )
+                    // The manual lever, for when the automatic reconcile is somehow still
+                    // not landing. It reads only the phone: everything but Guard and the
+                    // Protect list is let go, and the every-app switch goes off with it.
+                    if (!diagBusy) {
+                        TextButton(onClick = {
+                            diagBusy = true
+                            diagText = null
+                            Thread {
+                                val done = runCatching {
+                                    com.ahmed.guard.Policy.forceClearUninstallBlocks(ctx)
+                                }.getOrElse { "failed: " + it.javaClass.simpleName }
+                                val report = runCatching { com.ahmed.guard.Diagnostics.text(ctx) }
+                                    .getOrElse { done }
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    diagText = done + "\n\n" + report
+                                    diagBusy = false
+                                }
+                            }.start()
+                        }) { Text(stringResource(R.string.diag_clear_uninstall)) }
+                    }
                 }
             },
             confirmButton = {
