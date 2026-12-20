@@ -943,12 +943,19 @@ object Policy {
         val all = Store.bool(ctx, Store.BLOCK_ALL_UNINSTALL)
         val installed = ctx.packageManager.getInstalledApplications(0).map { it.packageName }.toSet()
         val protectedCount = Store.protectedApps(ctx).count { it in installed }
-        return when {
+        // The two things that can refuse an uninstall, named separately. "every app" with the
+        // switch off is a leftover, and that difference is what took two evenings to find.
+        val appsControl = runCatching {
+            ctx.getSystemService(android.os.UserManager::class.java)
+                .hasUserRestriction(android.os.UserManager.DISALLOW_APPS_CONTROL)
+        }.getOrDefault(false)
+        val count = when {
             all && uninstallBlockedCount > 0 -> "every app ($uninstallBlockedCount walked)"
             all -> "every app"
             protectedCount > 0 -> "$protectedCount apps"
             else -> "none"
         }
+        return if (appsControl) "$count, apps control on" else count
     }
 
     fun vpnSummary(ctx: Context): String {

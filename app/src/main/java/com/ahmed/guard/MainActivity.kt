@@ -868,7 +868,6 @@ class MainActivity : ComponentActivity() {
                             androidx.compose.foundation.layout.Column {
                                 for (choice in listOf(
                                     Store.NEW_APP_OFF to getString(R.string.new_app_off),
-                                    Store.NEW_APP_LOCK to getString(R.string.new_app_lock),
                                     Store.NEW_APP_BLOCK_FULL to getString(R.string.new_app_block_full),
                                     Store.NEW_APP_BLOCK to getString(R.string.new_app_block),
                                     Store.NEW_APP_REMOVE to getString(R.string.new_app_remove),
