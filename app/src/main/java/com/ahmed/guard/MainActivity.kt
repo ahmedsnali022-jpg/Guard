@@ -876,8 +876,12 @@ class MainActivity : ComponentActivity() {
                                         onClick = {
                                             if (canEdit()) {
                                                 applyNewAppChoice(choice.first)
+                                                showNewAppAction = false
+                                            } else {
+                                                // Locked: say so instead of closing on a tap
+                                                // that wrote nothing.
+                                                newAppError = getString(R.string.new_app_locked)
                                             }
-                                            showNewAppAction = false
                                         },
                                     ) {
                                         androidx.compose.material3.Text(
@@ -941,6 +945,9 @@ class MainActivity : ComponentActivity() {
      */
     private fun applyNewAppChoice(choice: String) {
         Store.setNewAppAction(this, choice)
+        // Said out loud, so a choice that did not stick is visible in the log instead of
+        // being remembered differently from what the phone actually holds.
+        RequestLog.note("new apps choice set to " + choice)
         // "New" means "arrived after this choice", so the list of what is already here is
         // taken now for the choices that hold an app.
         if (choice == Store.NEW_APP_LOCK || choice == Store.NEW_APP_REMOVE ||

@@ -69,6 +69,8 @@ object Diagnostics {
 
         sb.appendLine("NEW APPS WATCHER")
         sb.appendLine("  choice: " + Store.newAppAction(ctx))
+        val chosenAt = Store.newAppActionAt(ctx)
+        sb.appendLine("  choice set: " + if (chosenAt <= 0L) "never written" else ago(chosenAt) + " ago")
         sb.appendLine("  watcher service: " + if (WatchService.running) "running" else "not running")
         sb.appendLine("  watch error: " + (Policy.watchError ?: "none"))
         sb.appendLine("  arrival receiver: " + NewApps.arrivalWatcherRegistered)

@@ -278,8 +278,12 @@ object Store {
     fun setNewAppAction(ctx: Context, action: String) {
         prefs(ctx).edit()
             .putString("new_app_action", action)
+            .putLong("new_app_action_at", System.currentTimeMillis())
             .commit()
     }
+
+    /** When the New apps choice was last written. Zero if it never was. */
+    fun newAppActionAt(ctx: Context): Long = prefs(ctx).getLong("new_app_action_at", 0L)
 
     fun clearAutoBlocked(ctx: Context) {
         prefs(ctx).edit().remove(KEY_AUTO_BLOCKED).commit()
