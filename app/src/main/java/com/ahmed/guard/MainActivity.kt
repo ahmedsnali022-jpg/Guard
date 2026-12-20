@@ -379,6 +379,16 @@ class MainActivity : ComponentActivity() {
                         onOpenApps = { screen = Screen.APPS },
                         onOpenProtect = { screen = Screen.PROTECT },
                         onPickNewAppAction = { showNewAppAction = true },
+                        onRemoveForeignAdmins = {
+                            if (canEdit()) guarded(true) {
+                                val removed = Policy.removeOtherAdmins(this)
+                                // The restrictions those admins set are gone with them, so
+                                // the policy is re-applied at once to put ours back.
+                                applyPolicy()
+                                reload()
+                                RequestLog.note("old admins removed: $removed")
+                            }
+                        },
                         onDnsLockOnly = {
                             if (canEdit()) {
                                 Store.setDnsLockOnly(this, true)

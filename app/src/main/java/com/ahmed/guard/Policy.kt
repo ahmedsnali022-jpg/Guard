@@ -855,6 +855,30 @@ object Policy {
      * install restriction the admin the system will name in its own dialog.
      */
     @Suppress("DEPRECATION")
+    /** Admins that are not this app: the ones whose restrictions can outlive a handover. */
+    fun otherAdmins(ctx: Context): List<ComponentName> = runCatching {
+        val mine = admin(ctx)
+        dpm(ctx).activeAdmins.orEmpty().filter { it != mine }
+    }.getOrDefault(emptyList())
+
+    /**
+     * Removes every admin that is not this app. As device owner this is allowed, and it is
+     * the only way to drop a restriction another admin set: user restrictions are a union
+     * across admins, so clearing our own copy of one leaves theirs standing. A handover
+     * leaves exactly that mess behind, and it can block installs phone-wide.
+     */
+    fun removeOtherAdmins(ctx: Context): Int {
+        if (!isDeviceOwner(ctx)) return 0
+        var removed = 0
+        for (other in otherAdmins(ctx)) {
+            runCatching {
+                dpm(ctx).removeActiveAdmin(other)
+                removed++
+            }
+        }
+        return removed
+    }
+
     fun ownerReport(ctx: Context): List<Pair<String, String>> {
         if (!isDeviceOwner(ctx)) {
             // Not the owner: name every active admin, because the one holding the phone is

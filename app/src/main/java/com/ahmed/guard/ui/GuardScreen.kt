@@ -177,6 +177,8 @@ data class GuardState(
     val appRules: Map<String, AppRule> = emptyMap(),
     val usageAllowed: Boolean = false,
     val userControlApps: Set<String> = emptySet(),
+    /** Admins other than this app, whose restrictions survive a handover. */
+    val foreignAdmins: List<String> = emptyList(),
     val userControlRefused: Set<String> = emptySet(),
     val userControlNeedsGlobal: Boolean = false,
     val userControlUnsupported: Boolean = false,
@@ -411,6 +413,7 @@ fun loadState(ctx: Context): GuardState {
         appRules = rulesNow,
         usageAllowed = usageOk,
         userControlApps = Store.userControlApps(ctx),
+        foreignAdmins = Policy.otherAdmins(ctx).map { it.packageName },
         userControlNeedsGlobal = Store.userControlNeedsGlobal(ctx),
         userControlRefused = Store.userControlRefused(ctx),
         userControlUnsupported = Store.userControlUnsupported(ctx),
@@ -465,6 +468,7 @@ fun GuardScreen(
     onOpenBatterySettings: () -> Unit = {},
     onOpenProtect: () -> Unit = {},
     onPickNewAppAction: () -> Unit = {},
+    onRemoveForeignAdmins: () -> Unit = {},
     onDnsLockOnly: () -> Unit = {},
     onVpnLockOnly: () -> Unit = {},
     onCancelTransfer: () -> Unit = {},
@@ -542,6 +546,7 @@ fun GuardScreen(
                 onOpenBatterySettings = onOpenBatterySettings,
                 onOpenProtect = onOpenProtect,
                 onPickNewAppAction = onPickNewAppAction,
+                onRemoveForeignAdmins = onRemoveForeignAdmins,
                 onDnsLockOnly = onDnsLockOnly,
                 onVpnLockOnly = onVpnLockOnly,
                 onCancelTransfer = onCancelTransfer,
@@ -589,6 +594,7 @@ private fun Content(
     onOpenBatterySettings: () -> Unit,
     onOpenProtect: () -> Unit,
     onPickNewAppAction: () -> Unit,
+    onRemoveForeignAdmins: () -> Unit = {},
     onDnsLockOnly: () -> Unit,
     onVpnLockOnly: () -> Unit,
     onCancelTransfer: () -> Unit,
@@ -654,6 +660,19 @@ private fun Content(
                     action = stringResource(R.string.turn_on),
                     enabled = editable,
                     onClick = { onToggle(Store.BLOCK_APPS_CONTROL, true) },
+                )
+            }
+        }
+        if (state.foreignAdmins.isNotEmpty()) {
+            item {
+                // A restriction set by a previous owner keeps applying after the handover,
+                // because restrictions are a union across admins. One button ends it.
+                StatusActionRow(
+                    label = stringResource(R.string.foreign_admins, state.foreignAdmins.joinToString(", ")),
+                    info = stringResource(R.string.foreign_admins_hint),
+                    action = stringResource(R.string.clean_up),
+                    enabled = editable,
+                    onClick = onRemoveForeignAdmins,
                 )
             }
         }

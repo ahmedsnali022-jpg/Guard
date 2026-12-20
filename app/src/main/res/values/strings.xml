@@ -386,6 +386,9 @@
     <string name="new_app_lock">LOCK WITH PASSWORD</string>
     <string name="new_app_remove">UNINSTALL</string>
     <string name="new_apps_title">New apps</string>
+    <string name="foreign_admins">Old admins: %1$s</string>
+    <string name="foreign_admins_hint">These apps are still active device admins. Their restrictions stay in force even after they handed ownership over, and a restriction like "no installs" applies to the whole phone no matter what this app sets. Removing them drops those restrictions, and the settings here are untouched.</string>
+    <string name="clean_up">Clean up</string>
     <string name="apps_control_needed">This phone ignores the per-app data lock</string>
     <string name="apps_control_needed_hint">The system will not hold "no clear data" for single apps on this phone. Only Block apps control does, and it also stops every uninstall on the phone, so it is your call and it stays off until you turn it on.</string>
     <string name="turn_on">Turn on</string>
