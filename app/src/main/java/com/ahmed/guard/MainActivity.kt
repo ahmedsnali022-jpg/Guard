@@ -463,8 +463,11 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onClearAutoBlocked = {
-                            if (canEdit()) {
-                                Store.clearAutoBlocked(this)
+                            // Releasing an app that New apps held is the way back in, so it
+                            // costs the password. Clearing the list alone left the app
+                            // suspended with nothing on screen able to let it go.
+                            if (canEdit()) guarded(true) {
+                                NewApps.releaseAll(this)
                                 reload()
                             }
                         },
@@ -854,9 +857,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showNewAppAction) {
-                    // The password is part of this dialog, not a second one behind it. It is
-                    // shown from the start, so there is no path where a choice is written
-                    // and no password was ever asked for.
+                    // No password field here on purpose: the app itself is behind the
+                    // password, so a second prompt inside one of its own dialogs asks the
+                    // same person the same question twice. LOCK WITH PASSWORD is about the
+                    // new app being shut, not about this dialog.
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { showNewAppAction = false },
                         title = { androidx.compose.material3.Text(getString(R.string.new_app_action_title)) },
@@ -871,58 +875,23 @@ class MainActivity : ComponentActivity() {
                                 )) {
                                     androidx.compose.material3.TextButton(
                                         onClick = {
-                                            newAppChoice = choice.first
-                                            newAppError = null
+                                            if (canEdit()) {
+                                                applyNewAppChoice(choice.first)
+                                            }
+                                            showNewAppAction = false
                                         },
                                     ) {
                                         androidx.compose.material3.Text(
-                                            choice.second + if (choice.first == newAppChoice) "  \u2190" else "",
+                                            choice.second + if (choice.first == Store.newAppAction(this@MainActivity)) "  \u2190" else "",
                                             fontSize = 16.sp,
                                         )
                                     }
                                 }
-                                if (Pin.isSet(this@MainActivity)) {
-                                    androidx.compose.material3.OutlinedTextField(
-                                        value = newAppPassword,
-                                        onValueChange = {
-                                            newAppPassword = it
-                                            newAppError = null
-                                        },
-                                        label = { androidx.compose.material3.Text(getString(R.string.password)) },
-                                        singleLine = true,
-                                    )
-                                } else {
-                                    androidx.compose.material3.Text(
-                                        getString(R.string.no_password_set),
-                                        fontSize = 12.sp,
-                                    )
-                                }
-                                if (newAppError != null) {
-                                    androidx.compose.material3.Text(
-                                        newAppError ?: "",
-                                        fontSize = 12.sp,
-                                    )
-                                }
                             }
                         },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(
-                                onClick = {
-                                    if (newAppChoice.isEmpty()) {
-                                        showNewAppAction = false
-                                    } else if (!canEdit()) {
-                                        newAppError = getString(R.string.unlock_first)
-                                    } else {
-                                        val problem = applyNewAppChoice(newAppChoice, newAppPassword)
-                                        if (problem == null) {
-                                            showNewAppAction = false
-                                        } else {
-                                            newAppError = problem
-                                        }
-                                    }
-                                },
-                            ) {
-                                androidx.compose.material3.Text(getString(R.string.apply))
+                            androidx.compose.material3.TextButton(onClick = { showNewAppAction = false }) {
+                                androidx.compose.material3.Text(getString(R.string.close))
                             }
                         },
                     )
@@ -971,12 +940,7 @@ class MainActivity : ComponentActivity() {
      * write, so no screen and no future caller can write this setting without it.
      * @return null when it was applied, or the problem to show.
      */
-    private fun applyNewAppChoice(choice: String, password: String?): String? {
-        if (Pin.isSet(this)) {
-            if (password.isNullOrEmpty()) return getString(R.string.password_required)
-            val problem = checkPassword(password)
-            if (problem != null) return problem
-        }
+    private fun applyNewAppChoice(choice: String) {
         Store.setNewAppAction(this, choice)
         // "New" means "arrived after this choice", so the list of what is already here is
         // taken now for the choices that hold an app.
@@ -992,7 +956,6 @@ class MainActivity : ComponentActivity() {
         newAppPassword = ""
         newAppError = null
         reload()
-        return null
     }
 
     private fun guarded(weakens: Boolean, action: () -> Unit) {

@@ -228,6 +228,28 @@ object NewApps {
         true
     }.getOrDefault(false)
 
+    /**
+     * Lets go of every app New apps held: unsuspends it, so it can be opened again, and
+     * clears the list. This is the password side of LOCK WITH PASSWORD: the app stays shut
+     * until someone who knows the password releases it here.
+     * @return how many were released.
+     */
+    fun releaseAll(ctx: Context): Int {
+        if (!Policy.isDeviceOwner(ctx)) return 0
+        val held = Store.suspendedBefore(ctx)
+        var released = 0
+        for (pkg in held) {
+            runCatching {
+                Policy.dpm(ctx).setPackagesSuspended(Policy.admin(ctx), arrayOf(pkg), false)
+                released++
+            }
+        }
+        Store.setSuspendedBefore(ctx, emptySet())
+        Store.clearAutoBlocked(ctx)
+        if (released > 0) RequestLog.note("released $released held apps")
+        return released
+    }
+
     private fun lock(
         ctx: Context,
         dpm: android.app.admin.DevicePolicyManager,
