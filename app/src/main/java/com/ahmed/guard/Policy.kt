@@ -380,6 +380,8 @@ object Policy {
             }
         }
         runCatching { applyUserControl(ctx, dpm, admin) }.onFailure { fail("App protection", it) }
+        // A suspension recorded against an admin that is gone still blocks the app.
+        runCatching { releaseForeignSuspensions(ctx) }.onFailure { fail("Suspension", it) }
         // Some phones refuse uninstall for a package whose only protection is no-clear.
         // Detect it once and say it, so the two switches are not silently the same switch.
         runCatching {
@@ -642,6 +644,48 @@ object Policy {
         dpm.setUserControlDisabledPackages(admin, wanted.toList())
         dpm.getUserControlDisabledPackages(admin).toSet()
     }.getOrElse { emptySet() }
+
+    /** What the last sweep for a suspension left by another admin did. */
+    @Volatile
+    var foreignSuspensions: String? = null
+
+    /**
+     * Clears a suspension that Guard did not set.
+     *
+     * A suspension is recorded against the admin that performed it, so one Andoff left
+     * behind before the ownership transfer survives it: `isPackageSuspended(ourAdmin, …)`
+     * answers false for it, Guard's own cleanup never sees it, and the phone keeps showing
+     * "blocked by <that admin>" when the app is opened. The package flags are the only
+     * place that state is visible, so they are what this reads. Anything Guard is holding,
+     * or that the rule engine wants blocked, is left alone.
+     */
+    fun releaseForeignSuspensions(ctx: Context) {
+        if (!isDeviceOwner(ctx)) return
+        val dpm = dpm(ctx)
+        val admin = admin(ctx)
+        val keep = Store.heldByNewApps(ctx) + Store.blockedApps(ctx) + ctx.packageName
+        val apps = runCatching {
+            ctx.packageManager.getInstalledApplications(
+                android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES,
+            )
+        }.getOrDefault(emptyList())
+        val foreign = apps.filter { app ->
+            (app.flags and android.content.pm.ApplicationInfo.FLAG_SUSPENDED) != 0 &&
+                app.packageName !in keep
+        }.map { it.packageName }
+        if (foreign.isEmpty()) {
+            foreignSuspensions = null
+            return
+        }
+        var cleared = 0
+        for (pkg in foreign) {
+            runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), false) }
+                .onSuccess { cleared++ }
+        }
+        foreignSuspensions = "cleared " + cleared + " of " + foreign.size +
+            ": " + foreign.take(6).joinToString(", ")
+        RequestLog.note("released a suspension left by another admin: " + foreign.size + " apps")
+    }
 
     /** What the phone says about lockdown, falling back to the stored choice. */
     fun lockdownLive(ctx: Context): Boolean = runCatching {

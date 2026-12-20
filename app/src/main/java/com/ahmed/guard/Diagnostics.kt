@@ -81,6 +81,10 @@ object Diagnostics {
         sb.appendLine("  let go by hand: " + (Store.released(ctx).size) + " apps")
         sb.appendLine()
 
+        sb.appendLine("SUSPENSIONS LEFT BY ANOTHER ADMIN")
+        sb.appendLine("  " + (Policy.foreignSuspensions ?: "none found"))
+        sb.appendLine()
+
         sb.appendLine("APPS HELD (SUSPENDED) BY GUARD")
         if (held.isEmpty()) sb.appendLine("  none") else for (pkg in held) sb.appendLine("  " + pkg)
         sb.appendLine()
