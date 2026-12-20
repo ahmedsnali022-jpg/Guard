@@ -22,6 +22,27 @@ object NewApps {
     /** How often the safety net looks at the package list. */
     const val POLL_MS = 15_000L
 
+    /** The phone writes the install time itself; a few seconds of slack covers a tick. */
+    private const val SLACK_MS = 5_000L
+
+    // What the last look at the package list saw. The New apps row reads this, so the
+    // watcher can be judged without installing anything: a time that keeps moving is a
+    // watcher that is alive, and a package name here is an app it actually saw arrive.
+    @Volatile
+    var lastPollAt = 0L
+
+    @Volatile
+    var lastPollCount = 0
+
+    @Volatile
+    var lastSeenPkg = ""
+
+    @Volatile
+    var lastSeenAt = 0L
+
+    @Volatile
+    var lastDecision = ""
+
     fun action(ctx: Context): String = Store.newAppAction(ctx)
 
     /**
@@ -44,6 +65,25 @@ object NewApps {
     /** What was on the phone when the choice was made. Anything else is new. */
     fun takeSnapshot(ctx: Context) {
         Store.setSnapshot(ctx, Store.allPackages(ctx))
+        // The list is a fallback now. The real answer to "is this new" is the install
+        // time the phone records, anchored to this moment.
+        Store.setNewAppSince(ctx, System.currentTimeMillis())
+    }
+
+    /**
+     * Is this package newer than the New apps choice? The phone's own record of when the
+     * app first appeared is the answer, because the list Guard keeps is not the same as
+     * "installed now": it also holds apps that are uninstalled with their data kept and
+     * apps that are hidden. A fresh install of an app he once removed was in that list,
+     * so it was treated as old and the choice did nothing. That is the bug this replaces.
+     */
+    private fun isNew(ctx: Context, pkg: String): Boolean {
+        val since = Store.newAppSince(ctx)
+        val installedAt = Store.firstInstallTimes(ctx)[pkg]
+        if (since > 0L && installedAt != null) return installedAt >= since - SLACK_MS
+        val snapshot = Store.snapshot(ctx)
+        if (snapshot.isEmpty()) return false
+        return pkg !in snapshot
     }
 
     /** Decides what to do with one arriving package. */
@@ -53,21 +93,29 @@ object NewApps {
         val newApps = newAppsActive(ctx)
         val storeOnly = storeRow(ctx)
         if (!newApps && !storeOnly) return
-        var snapshot = Store.snapshot(ctx)
-        if (snapshot.isEmpty()) {
-            // No list of what was already here: take it now, with this app left out, so
-            // an app that arrives while Guard has no list is still new. Without this the
-            // app would be written into the list of old ones and never looked at again.
-            val taken = Store.allPackages(ctx) - pkg
-            Store.setSnapshot(ctx, taken)
-            snapshot = taken
-        }
-        if (pkg in snapshot) return
-        // One Guard removed is gone. If it comes back, it is new again, so only a
-        // package Guard is still holding (suspended) is skipped. Before this, a
-        // reinstall of a removed app was never looked at a second time.
+        val dpm = Policy.dpm(ctx)
+        val admin = Policy.admin(ctx)
+        // One Guard removed is gone, and a reinstall of it is new again. Only a package
+        // Guard is still holding (suspended right now) is skipped, and that is read from
+        // the phone rather than from the stored note, so a release makes it eligible.
         val prior = Store.autoBlocked(ctx).firstOrNull { it.first == pkg }
-        if (prior != null && !prior.third.startsWith("remov")) return
+        if (prior != null) {
+            val held = runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false)
+            // The two watchers (the service and the process) can both see the same
+            // arrival within a second of each other, and one arrival must not be decided
+            // twice. After that, a reinstall is a new arrival again.
+            val justNow = System.currentTimeMillis() - prior.second < 15_000L
+            if (held || justNow) return
+        }
+        if (Store.newAppSince(ctx) <= 0L) {
+            // Nothing to compare against yet: anchor on now, with this app left out, so an
+            // app that arrives before Guard has a baseline is still treated as new.
+            Store.setSnapshot(ctx, Store.allPackages(ctx) - pkg)
+            Store.setNewAppSince(ctx, System.currentTimeMillis())
+        }
+        if (!isNew(ctx, pkg)) return
+        lastSeenPkg = pkg
+        lastSeenAt = System.currentTimeMillis()
 
         // The store row is narrower than the New apps choice: it covers an app that
         // arrived from a store, and nothing else. When Android will not name the
@@ -85,8 +133,6 @@ object NewApps {
         // still has to do something, and locking leaves the app installed.
         val chosen = if (newApps) action(ctx) else Store.NEW_APP_LOCK
 
-        val dpm = Policy.dpm(ctx)
-        val admin = Policy.admin(ctx)
         val now = System.currentTimeMillis()
         // Blocked outright: held like Lock, and the uninstall block on top, so there is
         // no way back from inside the app. Lock leaves that road open on purpose.
@@ -95,6 +141,7 @@ object NewApps {
             Store.protect(ctx, pkg)
             runCatching { dpm.setUninstallBlocked(admin, pkg, true) }
             val outcome = if (held) "blocked completely" else "blocked, could not hold"
+            lastDecision = outcome
             Store.addAutoBlocked(ctx, pkg, now, outcome)
             RequestLog.add(
                 LogEntry(now, "new app blocked", pkg, "new apps", outcome)
@@ -115,6 +162,7 @@ object NewApps {
             }
         }
         Store.addAutoBlocked(ctx, pkg, now, outcome)
+        lastDecision = outcome
         // The log screen says what Guard did to an arriving app and when, so nothing
         // it removes is silent.
         RequestLog.add(
@@ -137,8 +185,11 @@ object NewApps {
      */
     fun ensureSnapshot(ctx: Context) {
         if (!watching(ctx)) return
+        // A phone that inherited the choice from an older build has no anchor. Set one
+        // now, so everything already on the phone is old and everything after is new.
+        if (Store.newAppSince(ctx) <= 0L) Store.setNewAppSince(ctx, System.currentTimeMillis())
         if (Store.snapshot(ctx).isNotEmpty()) return
-        takeSnapshot(ctx)
+        Store.setSnapshot(ctx, Store.allPackages(ctx))
     }
 
     /**
@@ -203,12 +254,52 @@ object NewApps {
     fun poll(ctx: Context) {
         if (!Policy.isDeviceOwner(ctx)) return
         if (!watching(ctx)) return
-        val snapshot = Store.snapshot(ctx)
-        if (snapshot.isEmpty()) return
-        for (pkg in Store.allPackages(ctx)) {
-            if (pkg == ctx.packageName || pkg in snapshot) continue
+        lastPollAt = System.currentTimeMillis()
+        lastPollCount++
+        // Never look at the list without an anchor: with none, every app on the phone
+        // would count as new, which would lock the whole phone the first time it ran.
+        if (Store.newAppSince(ctx) <= 0L) ensureSnapshot(ctx)
+        if (Store.newAppSince(ctx) <= 0L) Store.setNewAppSince(ctx, System.currentTimeMillis())
+        // Installed now, with the time each one arrived. This is the list that matters:
+        // it cannot contain an app that is gone.
+        val installed = Store.firstInstallTimes(ctx)
+        if (installed.isEmpty()) return
+        for (pkg in installed.keys) {
+            if (pkg == ctx.packageName) continue
             runCatching { handle(ctx, pkg) }
         }
+    }
+
+    private var arrivalReceiver: android.content.BroadcastReceiver? = null
+
+    @Volatile
+    var arrivalWatcherRegistered = false
+        private set
+
+    /**
+     * The fast path: the system's own "a package arrived" broadcast. Android 8 stopped
+     * delivering it to a receiver declared in the manifest, so it is registered while
+     * this process lives. The 15 second poll is what covers the time it does not.
+     */
+    fun registerArrivalWatcher(ctx: Context): Boolean {
+        if (arrivalReceiver != null) return true
+        val filter = android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED)
+            .apply { addDataScheme("package") }
+        val receiver = PackageReceiver()
+        val ok = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                ctx.registerReceiver(receiver, filter)
+            }
+            true
+        }.getOrDefault(false)
+        if (ok) {
+            arrivalReceiver = receiver
+            arrivalWatcherRegistered = true
+        }
+        return ok
     }
 
     /** Silent uninstall through the device owner path. */

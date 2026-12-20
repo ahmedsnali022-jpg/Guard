@@ -191,6 +191,32 @@ object Store {
         prefs(ctx).edit().putStringSet(KEY_SNAPSHOT, HashSet(values)).commit()
     }
 
+    // The moment the New apps choice was written. Anything the phone says was installed
+    // after it is a new app. This is the anchor, because a list of package names cannot
+    // tell a fresh install from an app that was removed with its data kept.
+    private const val KEY_NEW_APP_SINCE = "new_app_since"
+
+    fun newAppSince(ctx: Context): Long = prefs(ctx).getLong(KEY_NEW_APP_SINCE, 0L)
+
+    fun setNewAppSince(ctx: Context, at: Long) {
+        prefs(ctx).edit().putLong(KEY_NEW_APP_SINCE, at).commit()
+    }
+
+    /**
+     * Every package installed right now, with the time the phone says it first arrived.
+     * Unlike allPackages this one leaves out anything that is not installed, which is
+     * what makes a reinstall of a removed app visible as a new app.
+     */
+    fun firstInstallTimes(ctx: Context): Map<String, Long> = try {
+        val pm = ctx.packageManager
+        pm.getInstalledApplications(0).mapNotNull { app ->
+            runCatching { app.packageName to pm.getPackageInfo(app.packageName, 0).firstInstallTime }
+                .getOrNull()
+        }.toMap()
+    } catch (e: Exception) {
+        emptyMap()
+    }
+
     /** Apps the new-install handler suspended: "package|timestamp". */
     fun autoBlocked(ctx: Context): List<Triple<String, Long, String>> =
         (prefs(ctx).getStringSet(KEY_AUTO_BLOCKED, null) ?: emptySet())

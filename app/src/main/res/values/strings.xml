@@ -403,6 +403,15 @@
     <string name="new_app_block_full">BLOCK COMPLETELY</string>
     <string name="new_apps_block_full_sub">BLOCK COMPLETELY: held and unremovable</string>
     <string name="new_apps_remove_sub">UNINSTALL: a new app is removed within seconds</string>
+    <string name="diag_row">Diagnostics</string>
+    <string name="diag_row_sub">the phone&#8217;s own answer</string>
+    <string name="diag_hint">Every restriction the phone reports, every admin app on it, and every app it refuses to uninstall, read from the phone itself. Nothing here comes from Device owner&#8217;s own notes, so it can be trusted when the two disagree. Copy it and send it.</string>
+    <string name="diag_title">What the phone says</string>
+    <string name="diag_reading">Reading the phone&#8230;</string>
+    <string name="diag_open">Open</string>
+    <string name="new_apps_checked"> · checked %1$d s ago</string>
+    <string name="new_apps_check_pending"> · watcher on, first check pending</string>
+    <string name="new_apps_watcher_off"> · watcher not running</string>
     <string name="new_apps_hint">One choice for every app that arrives. Block refuses the install itself, which also refuses Play updates, so the row below opens installs for fifteen minutes when you need to update something. Lock keeps the app installed but unable to run. Remove uninstalls it. Apps already on the phone are not touched.</string>
     <string name="off_needs_password">Turning this off needs the password.</string>
     <string name="install_build_title">Install a build</string>

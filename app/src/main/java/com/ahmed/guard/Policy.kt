@@ -277,19 +277,24 @@ object Policy {
             val installed = ctx.packageManager.getInstalledApplications(0).map { it.packageName }
             Store.pruneProtected(ctx, installed.toSet())
             val wanted = if (blockAll) installed.toSet() + pkg else Store.protectedApps(ctx) + pkg
-            val previous = Store.uninstallApplied(ctx)
-            if (wanted != previous) {
-                val toSet = wanted
-                val toClear = previous - wanted
-                Thread {
-                    val d = dpm
-                    val a = admin
-                    for (gone in toClear) runCatching { d.setUninstallBlocked(a, gone, false) }
-                    for (keep in toSet) runCatching { d.setUninstallBlocked(a, keep, true) }
-                    Store.setUninstallApplied(ctx, toSet)
-                    uninstallBlockedCount = toSet.size
-                }.start()
-            }
+            // The stored list is a note, not the truth. The phone is asked which packages
+            // it is actually refusing to uninstall, because a note that went missing left
+            // every app on the phone un-uninstallable while the row read None, and nothing
+            // ever lifted it: only dropping device ownership did. That is the state he
+            // kept getting stuck in, so the reconcile now starts from the phone.
+            Thread {
+                val d = dpm
+                val a = admin
+                val onPhone = installed.filter {
+                    runCatching { d.isUninstallBlocked(a, it) }.getOrDefault(false)
+                }.toSet()
+                val toSet = wanted - onPhone
+                val toClear = onPhone - wanted
+                for (gone in toClear) runCatching { d.setUninstallBlocked(a, gone, false) }
+                for (keep in toSet) runCatching { d.setUninstallBlocked(a, keep, true) }
+                Store.setUninstallApplied(ctx, wanted)
+                uninstallBlockedCount = wanted.size
+            }.start()
             Store.setUninstallAllApplied(ctx, blockAll)
         }.onFailure { fail("Uninstall", it) }
 

@@ -213,30 +213,12 @@ class WatchService : Service() {
         nm.createNotificationChannel(channel)
     }
 
-    /** The runtime receiver, which is the only way PACKAGE_ADDED reaches Guard. */
-    private var installReceiver: PackageReceiver? = null
-
     private fun registerInstallWatcher() {
-        if (installReceiver != null) return
-        val filter = android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED)
-            .apply { addDataScheme("package") }
-        val receiver = PackageReceiver()
-        // Android 14 wants the flag named. A refusal here used to be swallowed, which
-        // left only the 15 second poll; now it is said out loud and the poll carries on.
-        val ok = runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                val ignored = registerReceiver(receiver, filter)
-                ignored
-            }
-            true
-        }.getOrElse {
-            Policy.watchError = "Install watcher: ${it.javaClass.simpleName} ${it.message.orEmpty()}".trim()
-            false
+        // One registration for the whole process, not one per service start: the
+        // receiver outlives the service, so a restart cannot leave a second one behind.
+        if (!NewApps.registerArrivalWatcher(this)) {
+            Policy.watchError = "Install watcher refused"
         }
-        if (ok) installReceiver = receiver
     }
 
     /** The screen coming on is when a limited app can come to the front, so look at once. */
@@ -324,8 +306,9 @@ class WatchService : Service() {
         if (needsWatch(this)) runCatching { TickReceiver.schedule(this) }
         ticker?.interrupt()
         ticker = null
-        installReceiver?.let { runCatching { unregisterReceiver(it) } }
-        installReceiver = null
+        // The install receiver belongs to the process, not to this service, so it is
+        // deliberately not unregistered here: a restart of the watcher must not leave a
+        // window where nothing is listening for an arriving app.
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }
         screenReceiver = null
         super.onDestroy()

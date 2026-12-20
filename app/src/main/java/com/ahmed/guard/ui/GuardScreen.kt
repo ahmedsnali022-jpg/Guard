@@ -679,15 +679,30 @@ private fun Content(
         item {
             // What happens to an app that arrives: off, block, lock or remove. The picker
             // itself is the dialog on the main screen; this is the way in to it.
+            val newAppsBase = when (com.ahmed.guard.Store.newAppAction(ctx)) {
+                com.ahmed.guard.Store.NEW_APP_BLOCK -> stringResource(R.string.new_apps_block_sub)
+                com.ahmed.guard.Store.NEW_APP_LOCK -> stringResource(R.string.new_apps_lock_sub)
+                com.ahmed.guard.Store.NEW_APP_BLOCK_FULL -> stringResource(R.string.new_apps_block_full_sub)
+                com.ahmed.guard.Store.NEW_APP_REMOVE -> stringResource(R.string.new_apps_remove_sub)
+                else -> stringResource(R.string.new_apps_off_sub)
+            }
+            // The choice is only worth anything if something is watching. This says
+            // whether the watcher is up and when it last looked, so the row answers the
+            // question without installing an app to find out.
+            val watched = com.ahmed.guard.NewApps.watching(ctx)
+            val seen = com.ahmed.guard.NewApps.lastPollAt
+            val suffix = when {
+                !watched -> ""
+                !com.ahmed.guard.WatchService.running -> stringResource(R.string.new_apps_watcher_off)
+                seen <= 0L -> stringResource(R.string.new_apps_check_pending)
+                else -> stringResource(
+                    R.string.new_apps_checked,
+                    ((System.currentTimeMillis() - seen) / 1000L).coerceAtLeast(0L).toInt(),
+                )
+            }
             ActionRow(
                 label = stringResource(R.string.new_apps_title),
-                sub = when (com.ahmed.guard.Store.newAppAction(ctx)) {
-                    com.ahmed.guard.Store.NEW_APP_BLOCK -> stringResource(R.string.new_apps_block_sub)
-                    com.ahmed.guard.Store.NEW_APP_LOCK -> stringResource(R.string.new_apps_lock_sub)
-                    com.ahmed.guard.Store.NEW_APP_BLOCK_FULL -> stringResource(R.string.new_apps_block_full_sub)
-                    com.ahmed.guard.Store.NEW_APP_REMOVE -> stringResource(R.string.new_apps_remove_sub)
-                    else -> stringResource(R.string.new_apps_off_sub)
-                },
+                sub = newAppsBase + suffix,
                 info = stringResource(R.string.new_apps_hint),
                 action = stringResource(R.string.change),
                 enabled = editable,
@@ -1568,6 +1583,42 @@ fun Banner(text: String) {
 private fun StatusBlock(state: GuardState) {
     val ctx = LocalContext.current
     var showSteps by remember { mutableStateOf(false) }
+    // The phone's own answer, read on a background thread because it walks every
+    // installed package, and shown as raw text so nothing is summarised away.
+    var diagText by remember { mutableStateOf<String?>(null) }
+    var diagBusy by remember { mutableStateOf(false) }
+    if (diagBusy || diagText != null) {
+        AlertDialog(
+            onDismissRequest = { diagBusy = false; diagText = null },
+            title = { Text(stringResource(R.string.diag_title)) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        if (diagBusy) stringResource(R.string.diag_reading) else diagText.orEmpty(),
+                        color = TextMain,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val copy = diagText
+                    if (copy != null) {
+                        val clip = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        clip?.setPrimaryClip(
+                            android.content.ClipData.newPlainText("diagnostics", copy)
+                        )
+                    }
+                }) { Text(stringResource(R.string.copy)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { diagBusy = false; diagText = null }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+        )
+    }
     if (showSteps) {
         AlertDialog(
             onDismissRequest = { showSteps = false },
@@ -1706,6 +1757,26 @@ private fun StatusBlock(state: GuardState) {
         for (problem in state.problems) {
             StatusNote(problem)
         }
+        // The last word, and the one that settles a disagreement: what the phone itself
+        // says about who controls it and what it is refusing.
+        StatusRow(
+            label = stringResource(R.string.diag_row),
+            value = stringResource(R.string.diag_row_sub),
+            info = stringResource(R.string.diag_hint),
+            action = stringResource(R.string.diag_open),
+            onAction = {
+                diagBusy = true
+                diagText = null
+                Thread {
+                    val report = runCatching { com.ahmed.guard.Diagnostics.text(ctx) }
+                        .getOrElse { "reading failed: " + it.javaClass.simpleName }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        diagText = report
+                        diagBusy = false
+                    }
+                }.start()
+            },
+        )
     }
 }
 

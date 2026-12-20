@@ -21,6 +21,11 @@ class GuardApp : Application() {
             // was killed, puts the watcher up again. Opening the screen is not what makes
             // the protection true.
             runCatching { WatchService.sync(this) }
+            // The fast path for an arriving app belongs to the process, so it is up the
+            // moment Guard is up, not only while the watcher service is alive.
+            runCatching { NewApps.registerArrivalWatcher(this) }
+            // And one sweep now, for an app that landed while this process was dead.
+            runCatching { NewApps.poll(this) }
             runCatching { if (Store.bool(this, Store.DNS_FILTER, true)) startFilter(this) }
             CrashLog.stage(this, "watcher up")
         }, "guard-start").start()
