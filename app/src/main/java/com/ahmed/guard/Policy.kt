@@ -649,6 +649,8 @@ object Policy {
     @Volatile
     var foreignSuspensions: String? = null
 
+    private var lastForeignReport: String? = null
+
     /**
      * Clears a suspension that Guard did not set.
      *
@@ -663,7 +665,15 @@ object Policy {
         if (!isDeviceOwner(ctx)) return
         val dpm = dpm(ctx)
         val admin = admin(ctx)
-        val keep = Store.heldByNewApps(ctx) + Store.blockedApps(ctx) + ctx.packageName
+        // Everything Guard is allowed to keep suspended: the arriving-app holds, the
+        // manual block list, what the rule engine has already suspended (a schedule
+        // window or a spent budget lives only there, never in blockedApps), a decision
+        // written but not yet noted, and Guard itself.
+        val keep = Store.heldByNewApps(ctx) +
+            Store.blockedApps(ctx) +
+            Store.suspendedBefore(ctx) +
+            NewApps.heldDecisions(ctx) +
+            ctx.packageName
         val apps = runCatching {
             ctx.packageManager.getInstalledApplications(
                 android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES,
@@ -677,14 +687,28 @@ object Policy {
             foreignSuspensions = null
             return
         }
-        var cleared = 0
         for (pkg in foreign) {
             runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), false) }
-                .onSuccess { cleared++ }
         }
-        foreignSuspensions = "cleared " + cleared + " of " + foreign.size +
-            ": " + foreign.take(6).joinToString(", ")
-        RequestLog.note("released a suspension left by another admin: " + foreign.size + " apps")
+        // A call that returned is not a suspension that lifted, so the flag is read back.
+        val still = runCatching {
+            ctx.packageManager.getInstalledApplications(
+                android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES,
+            )
+        }.getOrDefault(emptyList()).filter { app ->
+            app.packageName in foreign &&
+                (app.flags and android.content.pm.ApplicationInfo.FLAG_SUSPENDED) != 0
+        }.map { it.packageName }
+        val report = "released " + (foreign.size - still.size) + " of " + foreign.size +
+            ": " + foreign.take(6).joinToString(", ") +
+            if (still.isEmpty()) "" else " · still suspended: " + still.take(6).joinToString(", ")
+        foreignSuspensions = report
+        // Said once per change, not on every pass: this runs every few minutes and the log
+        // is a 500 line ring shared with the DNS entries.
+        if (report != lastForeignReport) {
+            lastForeignReport = report
+            RequestLog.note("suspension left by another admin: " + report)
+        }
     }
 
     /** What the phone says about lockdown, falling back to the stored choice. */

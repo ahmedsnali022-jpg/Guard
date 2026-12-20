@@ -482,7 +482,17 @@ object NewApps {
         pkg: String,
     ): Boolean {
         runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), true) }
-        if (runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false)) {
+        var ok = runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false)
+        if (!ok && flaggedSuspended(ctx, pkg)) {
+            // Suspended already, by an admin that is gone. The phone keeps the name of
+            // whoever suspended it first, which is why its dialog still says Andoff, and
+            // a second suspend call does not take the name over. Let it go and take it
+            // again, so the block belongs to Guard and is named Guard.
+            runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), false) }
+            runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), true) }
+            ok = runCatching { dpm.isPackageSuspended(admin, pkg) }.getOrDefault(false)
+        }
+        if (ok) {
             Store.addHeldNewApp(ctx, pkg)
             return true
         }
@@ -490,6 +500,14 @@ object NewApps {
         if (hidden) Store.addHeldNewApp(ctx, pkg)
         return hidden
     }
+
+    /** True when the phone has this package suspended, whoever suspended it. */
+    private fun flaggedSuspended(ctx: Context, pkg: String): Boolean = runCatching {
+        (ctx.packageManager.getApplicationInfo(
+            pkg,
+            android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES,
+        ).flags and android.content.pm.ApplicationInfo.FLAG_SUSPENDED) != 0
+    }.getOrDefault(false)
 
     private fun lock(
         ctx: Context,
