@@ -226,6 +226,7 @@
     <string name="dns_title">Private DNS</string>
     <string name="dns_host_label">DoT hostname</string>
     <string name="apply">Apply</string>
+    <string name="password">Password</string>
     <string name="dns_off">Off</string>
     <string name="dns_presets">Presets</string>
     <string name="sw_block_store">Block new apps</string>

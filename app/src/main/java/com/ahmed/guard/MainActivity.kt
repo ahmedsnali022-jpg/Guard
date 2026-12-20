@@ -68,6 +68,10 @@ class MainActivity : ComponentActivity() {
     private var importAction: Action = Action.BLOCK
 
     private var showNewAppAction by mutableStateOf(false)
+    /** The choice waiting for the password, and what he typed for it. */
+    private var newAppChoice by mutableStateOf("")
+    private var newAppPassword by mutableStateOf("")
+    private var newAppError by mutableStateOf<String?>(null)
     private var screen by mutableStateOf(Screen.HOME)
     private var importMessage by mutableStateOf<String?>(null)
     private var tick by mutableStateOf(0)
@@ -864,31 +868,57 @@ class MainActivity : ComponentActivity() {
                                 )) {
                                     androidx.compose.material3.TextButton(
                                         onClick = {
-                                            if (canEdit()) guarded(true) {
-                                                Store.setNewAppAction(this@MainActivity, choice.first)
-                                                // "New" means "arrived after this choice", so the
-                                                // list of what is already here is taken now.
-                                                if (choice.first == Store.NEW_APP_LOCK ||
-                                                    choice.first == Store.NEW_APP_REMOVE ||
-                                                    choice.first == Store.NEW_APP_BLOCK_FULL
-                                                ) {
-                                                    NewApps.takeSnapshot(this@MainActivity)
-                                                }
-                                                Policy.apply(this@MainActivity)
-                                                WatchService.sync(this@MainActivity)
-                                                reload()
+                                            if (!canEdit()) {
+                                                showNewAppAction = false
+                                            } else if (!Pin.isSet(this@MainActivity)) {
+                                                applyNewAppChoice(choice.first)
+                                            } else {
+                                                // The password is asked for in this same dialog.
+                                                // Asking it elsewhere left a path where the choice
+                                                // was written with no password at all.
+                                                newAppChoice = choice.first
+                                                newAppPassword = ""
+                                                newAppError = null
                                             }
-                                            showNewAppAction = false
                                         },
                                     ) {
-                                        androidx.compose.material3.Text(choice.second, fontSize = 16.sp)
+                                        androidx.compose.material3.Text(
+                                            choice.second + if (choice.first == newAppChoice) "  \u2190" else "",
+                                            fontSize = 16.sp,
+                                        )
                                     }
                                 }
                             }
                         },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = { showNewAppAction = false }) {
-                                androidx.compose.material3.Text(getString(R.string.close))
+                            androidx.compose.foundation.layout.Row {
+                                if (newAppChoice.isNotEmpty()) {
+                                    androidx.compose.material3.OutlinedTextField(
+                                        value = newAppPassword,
+                                        onValueChange = {
+                                            newAppPassword = it
+                                            newAppError = null
+                                        },
+                                        label = { androidx.compose.material3.Text(getString(R.string.password)) },
+                                        singleLine = true,
+                                    )
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            val problem = checkPassword(newAppPassword)
+                                            if (problem == null) {
+                                                applyNewAppChoice(newAppChoice)
+                                            } else {
+                                                newAppError = problem
+                                            }
+                                        },
+                                    ) {
+                                        androidx.compose.material3.Text(getString(R.string.apply))
+                                    }
+                                } else {
+                                    androidx.compose.material3.TextButton(onClick = { showNewAppAction = false }) {
+                                        androidx.compose.material3.Text(getString(R.string.close))
+                                    }
+                                }
                             }
                         },
                     )
@@ -932,6 +962,24 @@ class MainActivity : ComponentActivity() {
      * app uses. Every switch and every removal goes through here, so a control added
      * later cannot quietly skip it.
      */
+    /** Writes the New apps choice and puts it into force. Reached only past the password. */
+    private fun applyNewAppChoice(choice: String) {
+        Store.setNewAppAction(this, choice)
+        // "New" means "arrived after this choice", so the list of what is already here is
+        // taken now for the choices that hold an app.
+        if (choice == Store.NEW_APP_LOCK || choice == Store.NEW_APP_REMOVE ||
+            choice == Store.NEW_APP_BLOCK_FULL
+        ) {
+            NewApps.takeSnapshot(this)
+        }
+        Policy.apply(this)
+        WatchService.sync(this)
+        showNewAppAction = false
+        newAppChoice = ""
+        newAppPassword = ""
+        reload()
+    }
+
     private fun guarded(weakens: Boolean, action: () -> Unit) {
         if (!weakens || !Pin.isSet(this)) {
             action()
